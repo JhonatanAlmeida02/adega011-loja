@@ -53,3 +53,16 @@ test("empate de preço mantém a ordem manual dentro do grupo", () => {
   const secoes = montarSecoes([categoria], [primeiro, segundo]);
   assert.deepEqual(secoes[0].produtos.map((p) => p.id), ["segundo", "primeiro"]);
 });
+
+test("agrupa variações com nome de família igual mesmo quando familia_id difere", () => {
+  const normal = sku("coca-normal", {
+    nome: "Coca-Cola 2 Litros", familia_id: "fam-normal", familia_nome: "Coca-Cola 2 Litros",
+    categoria_id: categoria.id, ordem: 1, preco: 900,
+  });
+  const zero = sku("coca-zero", {
+    nome: "Coca-Cola Zero 2 Litros", familia_id: "fam-zero", familia_nome: "Coca-Cola 2 Litros",
+    categoria_id: categoria.id, ordem: 2, preco: 700,
+  });
+  const secoes = montarSecoes([categoria], [normal, zero]);
+  assert.deepEqual(secoes[0].produtos.map((p) => p.id), ["coca-zero", "coca-normal"]);
+});
