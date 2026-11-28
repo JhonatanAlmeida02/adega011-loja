@@ -47,7 +47,7 @@ function agruparSemelhantes(produtos: Produto[]): Produto[] {
   }
 
   return ordemBlocos.flatMap((chave) =>
-    blocos.get(chave)!.sort((a, b) => a.ordem - b.ordem),
+    blocos.get(chave)!.sort((a, b) => a.preco - b.preco || a.ordem - b.ordem),
   );
 }
 
