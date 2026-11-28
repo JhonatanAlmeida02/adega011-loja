@@ -18,32 +18,36 @@ export interface Secao {
 }
 
 /**
- * Mantém a ordem manual como critério principal, mas reúne produtos semelhantes
- * em blocos. Famílias cadastradas usam familia_id; produtos avulsos usam o nome
- * normalizado, ignorando apenas marcadores comuns de variação (ex.: Zero/Normal).
+ * Normaliza a identidade comercial do produto para aproximar SKUs semelhantes.
+ * Remove marcadores de variação e medidas (ex.: Zero, 269 ml, 2 litros),
+ * sem remover sabores ou marcas.
+ */
+function normalizarFamilia(nome: string): string {
+  return nome
+    .normalize("NFD")
+    .replace(/[\\u0300-\\u036f]/g, "")
+    .toLocaleLowerCase("pt-BR")
+    .replace(/\\b(zero|normal|original|tradicional)\\b/g, " ")
+    .replace(/\\b\\d+(?:[.,]\\d+)?\\s*(?:ml|mL|l|lt|litro|litros|g|gr|kg)\\b/gi, " ")
+    .replace(/\\b(?:com|c\/)?\\s*\\d+\\s*(?:un|und|unidades)\\b/gi, " ")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim()
+    .replace(/\\s+/g, " ");
+}
+
+/**
+ * Mantém a ordem dos grupos conforme a primeira ocorrência no cadastro.
+ * Dentro de cada grupo, ordena do menor para o maior preço.
  */
 function agruparSemelhantes(produtos: Produto[]): Produto[] {
   const blocos = new Map<string, Produto[]>();
   const ordemBlocos: string[] = [];
 
   for (const produto of produtos) {
-    const nomeBase = produto.nome
-      .normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .toLocaleLowerCase("pt-BR")
-      .replace(/\b(zero|normal|original|tradicional)\b/g, " ")
-      .replace(/[^a-z0-9]+/g, " ")
-      .trim()
-      .replace(/\s+/g, " ");
-    // familia_nome é a identidade compartilhada entre SKUs da mesma família.
-    // familia_id pode variar entre cadastros e, sozinho, separar itens que devem ficar juntos.
     const nomeFamilia = produto.familia_nome
-      ?.normalize("NFD")
-      .replace(/[\\u0300-\\u036f]/g, "")
-      .toLocaleLowerCase("pt-BR")
-      .replace(/[^a-z0-9]+/g, " ")
-      .trim()
-      .replace(/\\s+/g, " ");
+      ? normalizarFamilia(produto.familia_nome)
+      : "";
+    const nomeBase = normalizarFamilia(produto.nome);
     const chave = nomeFamilia
       ? `familia-nome:${nomeFamilia}`
       : `nome:${nomeBase}`;
