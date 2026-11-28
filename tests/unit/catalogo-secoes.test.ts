@@ -39,3 +39,17 @@ test("agrupa produtos semelhantes lado a lado sem alterar a ordem das categorias
   assert.deepEqual(secoes[0].produtos.map((p) => p.id), ["coca-normal", "coca-zero", "guarana"]);
 });
 
+test("ordena por menor preço dentro de cada grupo semelhante, preservando a ordem dos grupos", () => {
+  const normal = sku("coca-normal", { nome: "Coca-Cola 2 Litros", categoria_id: categoria.id, ordem: 1, familia_id: null, preco: 900 });
+  const zero = sku("coca-zero", { nome: "Coca-Cola Zero 2 Litros", categoria_id: categoria.id, ordem: 2, familia_id: null, preco: 700 });
+  const guarana = sku("guarana", { nome: "Guaraná 2 Litros", categoria_id: categoria.id, ordem: 3, familia_id: null, preco: 600 });
+  const secoes = montarSecoes([categoria], [normal, zero, guarana]);
+  assert.deepEqual(secoes[0].produtos.map((p) => p.id), ["coca-zero", "coca-normal", "guarana"]);
+});
+
+test("empate de preço mantém a ordem manual dentro do grupo", () => {
+  const primeiro = sku("primeiro", { ordem: 2, preco: 500 });
+  const segundo = sku("segundo", { ordem: 1, preco: 500 });
+  const secoes = montarSecoes([categoria], [primeiro, segundo]);
+  assert.deepEqual(secoes[0].produtos.map((p) => p.id), ["segundo", "primeiro"]);
+});
