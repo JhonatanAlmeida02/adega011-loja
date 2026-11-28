@@ -28,3 +28,14 @@ test("ocultar uma variação não oculta as outras; categoria inativa não apare
   assert.deepEqual(montarSecoes([categoria], [oculto, visivel])[0].produtos, [visivel]);
   assert.deepEqual(montarSecoes([{ ...categoria, ativa: false }], [visivel]), []);
 });
+
+test("agrupa produtos semelhantes lado a lado sem alterar a ordem das categorias", () => {
+  const outra: Categoria = { id: "refrigerantes", nome: "Refrigerantes", slug: "refrigerantes", ativa: true, ordem: 1 };
+  const cocaNormal = sku("coca-normal", { nome: "Coca-Cola 2 Litros", categoria_id: categoria.id, ordem: 1, familia_id: null });
+  const outro = sku("guarana", { nome: "Guaraná 2 Litros", categoria_id: categoria.id, ordem: 2, familia_id: null });
+  const cocaZero = sku("coca-zero", { nome: "Coca-Cola Zero 2 Litros", categoria_id: categoria.id, ordem: 3, familia_id: null });
+  const secoes = montarSecoes([categoria, outra], [cocaNormal, outro, cocaZero]);
+  assert.deepEqual(secoes.map((s) => s.id), ["cervejas"]);
+  assert.deepEqual(secoes[0].produtos.map((p) => p.id), ["coca-normal", "coca-zero", "guarana"]);
+});
+
