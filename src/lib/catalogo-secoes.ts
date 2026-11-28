@@ -25,14 +25,14 @@ export interface Secao {
 function normalizarFamilia(nome: string): string {
   return nome
     .normalize("NFD")
-    .replace(/[\\u0300-\\u036f]/g, "")
+    .replace(/[\u0300-\u036f]/g, "")
     .toLocaleLowerCase("pt-BR")
-    .replace(/\\b(zero|normal|original|tradicional)\\b/g, " ")
-    .replace(/\\b\\d+(?:[.,]\\d+)?\\s*(?:ml|mL|l|lt|litro|litros|g|gr|kg)\\b/gi, " ")
-    .replace(/\\b(?:com|c\/)?\\s*\\d+\\s*(?:un|und|unidades)\\b/gi, " ")
+    .replace(/\b(zero|normal|original|tradicional)\b/g, " ")
+    .replace(/\b\d+(?:[.,]\d+)?\s*(?:ml|mL|l|lt|litro|litros|g|gr|kg)\b/gi, " ")
+    .replace(/\b(?:com|c\/)?\s*\d+\s*(?:un|und|unidades)\b/gi, " ")
     .replace(/[^a-z0-9]+/g, " ")
     .trim()
-    .replace(/\\s+/g, " ");
+    .replace(/\s+/g, " ");
 }
 
 /**
