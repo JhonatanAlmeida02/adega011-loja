@@ -35,8 +35,17 @@ function agruparSemelhantes(produtos: Produto[]): Produto[] {
       .replace(/[^a-z0-9]+/g, " ")
       .trim()
       .replace(/\s+/g, " ");
-    const chave = produto.familia_id
-      ? `familia:${produto.familia_id}`
+    // familia_nome é a identidade compartilhada entre SKUs da mesma família.
+    // familia_id pode variar entre cadastros e, sozinho, separar itens que devem ficar juntos.
+    const nomeFamilia = produto.familia_nome
+      ?.normalize("NFD")
+      .replace(/[\\u0300-\\u036f]/g, "")
+      .toLocaleLowerCase("pt-BR")
+      .replace(/[^a-z0-9]+/g, " ")
+      .trim()
+      .replace(/\\s+/g, " ");
+    const chave = nomeFamilia
+      ? `familia-nome:${nomeFamilia}`
       : `nome:${nomeBase}`;
 
     if (!blocos.has(chave)) {
