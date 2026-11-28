@@ -17,12 +17,46 @@ export interface Secao {
   grupos: GrupoSecao[];
 }
 
+/**
+ * Mantém a ordem manual como critério principal, mas reúne produtos semelhantes
+ * em blocos. Famílias cadastradas usam familia_id; produtos avulsos usam o nome
+ * normalizado, ignorando apenas marcadores comuns de variação (ex.: Zero/Normal).
+ */
+function agruparSemelhantes(produtos: Produto[]): Produto[] {
+  const blocos = new Map<string, Produto[]>();
+  const ordemBlocos: string[] = [];
+
+  for (const produto of produtos) {
+    const nomeBase = produto.nome
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLocaleLowerCase("pt-BR")
+      .replace(/\b(zero|normal|original|tradicional)\b/g, " ")
+      .replace(/[^a-z0-9]+/g, " ")
+      .trim()
+      .replace(/\s+/g, " ");
+    const chave = produto.familia_id
+      ? `familia:${produto.familia_id}`
+      : `nome:${nomeBase}`;
+
+    if (!blocos.has(chave)) {
+      blocos.set(chave, []);
+      ordemBlocos.push(chave);
+    }
+    blocos.get(chave)!.push(produto);
+  }
+
+  return ordemBlocos.flatMap((chave) =>
+    blocos.get(chave)!.sort((a, b) => a.ordem - b.ordem),
+  );
+}
+
 export function montarSecoes(categorias: Categoria[], produtos: Produto[]): Secao[] {
   const visiveis = produtos.filter(produtoVisivel).sort((a, b) => a.ordem - b.ordem);
   const ids = new Set(categorias.map((c) => c.id));
   const ehSub = (c: Categoria) => !!c.pai_id && c.pai_id !== c.id && ids.has(c.pai_id);
   const ativas = categorias.filter((c) => c.ativa).sort((a, b) => a.ordem - b.ordem);
-  const daCategoria = (id: string) => visiveis.filter((p) => p.categoria_id === id);
+  const daCategoria = (id: string) => agruparSemelhantes(visiveis.filter((p) => p.categoria_id === id));
 
   const secoes: Secao[] = ativas
     .filter((c) => !ehSub(c))
@@ -36,7 +70,7 @@ export function montarSecoes(categorias: Categoria[], produtos: Produto[]): Seca
     })
     .filter((s) => s.produtos.length > 0);
   // Produtos de categorias inativas somem; os sem categoria vão para "Outros".
-  const orfaos = visiveis.filter((p) => !p.categoria_id);
+  const orfaos = agruparSemelhantes(visiveis.filter((p) => !p.categoria_id));
   if (orfaos.length) secoes.push({ id: "outros", nome: "Outros", produtos: orfaos, grupos: [{ id: "outros", nome: null, produtos: orfaos }] });
   return secoes;
 }
