@@ -66,3 +66,16 @@ test("agrupa variações com nome de família igual mesmo quando familia_id dife
   const secoes = montarSecoes([categoria], [normal, zero]);
   assert.deepEqual(secoes[0].produtos.map((p) => p.id), ["coca-zero", "coca-normal"]);
 });
+
+test("agrupa tamanhos diferentes do mesmo produto e ordena por preço", () => {
+  const lata350 = sku("skol-350", {
+    nome: "CERVEJA LATA SKOL 350ML", familia_id: null, familia_nome: null,
+    categoria_id: categoria.id, ordem: 1, preco: 500,
+  });
+  const lata269 = sku("skol-269", {
+    nome: "CERVEJA LATA SKOL 269ML", familia_id: null, familia_nome: null,
+    categoria_id: categoria.id, ordem: 2, preco: 400,
+  });
+  const secoes = montarSecoes([categoria], [lata350, lata269]);
+  assert.deepEqual(secoes[0].produtos.map((p) => p.id), ["skol-269", "skol-350"]);
+});
