@@ -31,7 +31,7 @@ test("ocultar uma variação não oculta as outras; categoria inativa não apare
 
 test("agrupa produtos semelhantes lado a lado sem alterar a ordem das categorias", () => {
   const outra: Categoria = { id: "refrigerantes", nome: "Refrigerantes", slug: "refrigerantes", ativa: true, ordem: 1 };
-  const cocaNormal = sku("coca-normal", { nome: "Coca-Cola 2 Litros", categoria_id: categoria.id, ordem: 1, familia_id: null });
+  const cocaNormal = sku("coca-normal", { nome: "Coca-Cola 2 Litros", categoria_id: categoria.id, ordem: 1, familia_id: null, familia_nome: null });
   const outro = sku("guarana", { nome: "Guaraná 2 Litros", categoria_id: categoria.id, ordem: 2, familia_id: null });
   const cocaZero = sku("coca-zero", { nome: "Coca-Cola Zero 2 Litros", categoria_id: categoria.id, ordem: 3, familia_id: null });
   const secoes = montarSecoes([categoria, outra], [cocaNormal, outro, cocaZero]);
@@ -40,9 +40,9 @@ test("agrupa produtos semelhantes lado a lado sem alterar a ordem das categorias
 });
 
 test("ordena por menor preço dentro de cada grupo semelhante, preservando a ordem dos grupos", () => {
-  const normal = sku("coca-normal", { nome: "Coca-Cola 2 Litros", categoria_id: categoria.id, ordem: 1, familia_id: null, preco: 900 });
-  const zero = sku("coca-zero", { nome: "Coca-Cola Zero 2 Litros", categoria_id: categoria.id, ordem: 2, familia_id: null, preco: 700 });
-  const guarana = sku("guarana", { nome: "Guaraná 2 Litros", categoria_id: categoria.id, ordem: 3, familia_id: null, preco: 600 });
+  const normal = sku("coca-normal", { nome: "Coca-Cola 2 Litros", categoria_id: categoria.id, ordem: 1, familia_id: null, familia_nome: null, preco: 900 });
+  const zero = sku("coca-zero", { nome: "Coca-Cola Zero 2 Litros", categoria_id: categoria.id, ordem: 2, familia_id: null, familia_nome: null, preco: 700 });
+  const guarana = sku("guarana", { nome: "Guaraná 2 Litros", categoria_id: categoria.id, ordem: 3, familia_id: null, familia_nome: null, preco: 600 });
   const secoes = montarSecoes([categoria], [normal, zero, guarana]);
   assert.deepEqual(secoes[0].produtos.map((p) => p.id), ["coca-zero", "coca-normal", "guarana"]);
 });
