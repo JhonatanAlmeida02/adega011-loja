@@ -448,6 +448,7 @@ Em **Catálogo → Exportar catálogo** o painel monta um catálogo com os produ
 - **Baixar planilha:** arquivo CSV que abre no Excel (uma linha por SKU: categoria, produto, variação, SKU, preço, disponível, descrição).
 - Opções: título e subtítulo, categorias, só o que está disponível agora, mostrar preços, fotos e descrição.
 - **Variações separadas** (ligado por padrão): cada sabor ou cor no seu cartão (ex.: Baly Melancia, Baly Maçã Verde). Desligado, as variações ficam juntas no mesmo item.
+- **Ordenar produtos** (dentro de cada categoria): *Ordem da loja*; *Menor preço primeiro*; ou *Semelhança*, que junta os parecidos pelas duas primeiras palavras do nome, sem tamanhos e sem "de" (ex.: copões de vodka, depois os de whisky; combos de gin juntos). Cada bloco começa pelo mais barato, e as variações da mesma família ficam juntas. A planilha segue a mesma ordem.
 - **Ordem das categorias**: ▲ ▼ na lista de categorias mudam a ordem só no catálogo (fica salva; a loja não muda). "Ordem da loja" volta ao normal.
 
 ### Design pelo Figma

@@ -5,7 +5,7 @@ import { ChevronDown, ChevronUp, Download, FileSpreadsheet, Printer, Upload } fr
 import { toast } from "sonner";
 import { useConfiguracoes } from "@/lib/admin/config";
 import { montarSecoes } from "@/lib/catalogo-secoes";
-import { contarItens, montarCatalogo, ordenarSecoes, planilhaCatalogo, precosIguais, type ItemCatalogo, type SecaoCatalogo } from "@/lib/catalogo-exportar";
+import { contarItens, montarCatalogo, ordenarSecoes, planilhaCatalogo, precosIguais, type ItemCatalogo, type OrdemProdutos, type SecaoCatalogo } from "@/lib/catalogo-exportar";
 import { gerarFolhaSvg } from "@/lib/catalogo-svg";
 import { estiloTexto, familiaCss, linksFontes, normalizarTema, TEMA_PADRAO, type TemaCatalogo } from "@/lib/catalogo-tema";
 import { BUCKET_FOTOS } from "@/lib/supabase/config";
@@ -23,6 +23,12 @@ const LOGO_PADRAO = "/marca/logo-selo-preto.svg";
 const semInscricao = () => () => {};
 const fmtData = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", year: "numeric" });
 const rodapeTexto = () => `Preços e disponibilidade de ${fmtData.format(new Date())}, sujeitos a alteração. Venda proibida para menores de 18 anos. Beba com moderação.`;
+
+const DICA_ORDEM: Record<OrdemProdutos, string> = {
+  loja: "Na mesma ordem dos produtos na loja",
+  preco: "Do mais barato para o mais caro, em cada categoria",
+  semelhanca: "Parecidos juntos (ex.: copões de vodka, depois de whisky), do mais barato para o mais caro",
+};
 
 type TemaSalvo = { usar_figma: boolean; tema: unknown; figma_link: string | null; ordem_categorias?: string[] | null };
 type Importado = { tema: TemaCatalogo; link: string; encontradas: string[]; faltando: string[]; decoracoes: number };
@@ -69,6 +75,7 @@ export function PaginaCatalogoExportar() {
   const [mostrarDescricao, setMostrarDescricao] = useState(true);
   // Cada sabor/cor no seu cartão (Baly Melancia, Baly Maçã Verde…); desligado, agrupa no mesmo cartão
   const [separarVariacoes, setSepararVariacoes] = useState(true);
+  const [ordenarProdutos, setOrdenarProdutos] = useState<OrdemProdutos>("loja");
   // Ordem das categorias só do catálogo (salva no banco); null = ordem da loja
   const [ordem, setOrdem] = useState<string[] | null>(null);
   const [titulo, setTitulo] = useState<string | null>(null);
@@ -112,8 +119,8 @@ export function PaginaCatalogoExportar() {
 
   const secoes = useMemo(() => (dados ? montarSecoes(dados.categorias, dados.produtos) : []), [dados]);
   const secoesOrdenadas = useMemo(() => ordenarSecoes(secoes, ordem), [secoes, ordem]);
-  const catalogo = useMemo(() => montarCatalogo(secoes, { secoes: escolhidas, soDisponiveis, separarVariacoes, ordem }),
-    [secoes, escolhidas, soDisponiveis, separarVariacoes, ordem]);
+  const catalogo = useMemo(() => montarCatalogo(secoes, { secoes: escolhidas, soDisponiveis, separarVariacoes, ordem, ordenarProdutos }),
+    [secoes, escolhidas, soDisponiveis, separarVariacoes, ordem, ordenarProdutos]);
   const total = contarItens(catalogo);
   const temaFigma = useMemo(() => (temaSalvo?.tema ? normalizarTema(temaSalvo.tema) : null), [temaSalvo]);
   const tema = importado?.tema ?? (temaSalvo?.usar_figma && temaFigma ? temaFigma : TEMA_PADRAO);
@@ -225,6 +232,18 @@ export function PaginaCatalogoExportar() {
               <LinhaInterruptor rotulo="Mostrar fotos" checked={mostrarFotos} onChange={setMostrarFotos} />
               <LinhaInterruptor rotulo="Mostrar descrição" checked={mostrarDescricao} onChange={setMostrarDescricao} />
               <LinhaInterruptor rotulo="Variações separadas" descricao="Cada sabor ou cor no seu cartão (ex.: Baly Melancia, Baly Maçã Verde)" checked={separarVariacoes} onChange={setSepararVariacoes} />
+              <div className="flex min-h-12 flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2">
+                <label htmlFor="cat-ordenar" className="cursor-pointer">
+                  <span className="block font-bold">Ordenar produtos</span>
+                  <span className="block text-sm text-suave">{DICA_ORDEM[ordenarProdutos]}</span>
+                </label>
+                <select id="cat-ordenar" value={ordenarProdutos} onChange={(e) => setOrdenarProdutos(e.target.value as OrdemProdutos)}
+                  className="h-10 cursor-pointer rounded-full border border-borda bg-superficie-2 px-3 text-sm">
+                  <option value="loja">Ordem da loja</option>
+                  <option value="preco">Menor preço primeiro</option>
+                  <option value="semelhanca">Semelhança</option>
+                </select>
+              </div>
             </div>
           </div>
           <fieldset>
