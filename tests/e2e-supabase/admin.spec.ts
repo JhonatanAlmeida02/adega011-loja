@@ -1314,6 +1314,30 @@ test("catálogo: reordenar as categorias só no catálogo (fica salvo) e voltar 
   await page.context().close();
 });
 
+test("catálogo: ordenar os produtos pelo menor preço e por semelhança", async ({ browser }) => {
+  const page = await (await browser.newContext({ viewport: { width: 1366, height: 900 } })).newPage();
+  await entrar(page);
+  await page.goto("/admin/exportar-catalogo");
+  const folha = page.getByTestId("folha-catalogo");
+  await expect(folha.getByRole("article").first()).toBeVisible();
+  const ordenar = page.getByLabel("Ordenar produtos");
+  await expect(ordenar).toHaveValue("loja");
+  // Em cada categoria, os preços (centavos) dos cartões na ordem em que aparecem
+  const precos = () => folha.getByRole("region").evaluateAll((secoes) => secoes.map((s) =>
+    [...s.querySelectorAll("article")].map((a) => {
+      const m = (a.textContent ?? "").match(/R\$\s*([\d.]+,\d{2})/);
+      return m ? Number(m[1].replace(/\./g, "").replace(",", "")) : 0;
+    })));
+  await ordenar.selectOption("preco");
+  await expect(page.getByText("Do mais barato para o mais caro, em cada categoria")).toBeVisible();
+  for (const lista of await precos()) expect(lista).toEqual([...lista].sort((a, b) => a - b));
+  await ordenar.selectOption("semelhanca");
+  await expect(page.getByText(/Parecidos juntos/)).toBeVisible();
+  await expect(folha.getByRole("article").first()).toBeVisible();
+  await ordenar.selectOption("loja");
+  await page.context().close();
+});
+
 test("ordens de entrada: excluir pendente pela lista e cancelada por dentro; o XML pode ser importado de novo", async ({ page }) => {
   const nf = String(Date.now()).slice(-8);
   const chave = `352611123456780001995500100${nf}1234567`.slice(0, 44).padEnd(44, "0");

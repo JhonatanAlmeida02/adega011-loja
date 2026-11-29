@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { contarItens, montarCatalogo, ordenarSecoes, planilhaCatalogo, precosIguais } from "../../src/lib/catalogo-exportar";
+import { chaveSemelhanca, contarItens, montarCatalogo, ordenarSecoes, planilhaCatalogo, precosIguais } from "../../src/lib/catalogo-exportar";
 import type { Secao } from "../../src/lib/catalogo-secoes";
 import type { Produto } from "../../src/lib/tipos";
 
@@ -77,4 +77,53 @@ test("planilha com variações separadas: produto da família e a variação na 
   const csv = planilhaCatalogo(montarCatalogo(secoes, { secoes: null, soDisponiveis: false }), new Map());
   assert.ok(csv.includes("Tabacaria;Cigarros;Rothmans;Azul;;10,00;Sim;"));
   assert.ok(csv.includes("Tabacaria;Cigarros;Rothmans;Vermelho;;10,00;Não;"));
+});
+
+test("chave de semelhança: as duas palavras que dizem o que é, sem tamanho nem 'de'", () => {
+  assert.equal(chaveSemelhanca("COPÃO WHISKY RED LABEL"), "copao whisky");
+  assert.equal(chaveSemelhanca("COMBO DE GIN ECO 900ML"), "combo gin");
+  assert.equal(chaveSemelhanca("FARDO ITAIPAVA 350ML COM 12UN"), "fardo itaipava");
+  assert.equal(chaveSemelhanca("VODKA COROTE PET 1,25 LITROS"), "vodka corote");
+});
+
+const copoes: Secao[] = [{ id: "copoes", nome: "Copões", produtos: [], grupos: [{ id: "copoes", nome: null, produtos: [
+  p("v1", "COPÃO VODKA", 1000),
+  p("w1", "COPÃO WHISKY MASTER GOLD", 1000),
+  p("w2", "COPÃO WHISKY RED LABEL", 3000),
+  p("v2", "COPÃO VODKA SMIRNOFF", 2000),
+  p("b1", "COPÃO BUSCA BRISA", 1500),
+  p("w3", "COPÃO WHISKY PASSAPORT", 2000),
+  p("v3", "COPÃO VODKA ASKOV", 1000),
+] }] }];
+const nomes = (s: Secao[], ordenarProdutos: "loja" | "preco" | "semelhanca") =>
+  montarCatalogo(s, { secoes: null, soDisponiveis: false, ordenarProdutos })[0].grupos[0].itens.map((i) => i.nome);
+
+test("ordenar produtos: loja, menor preço e semelhança", () => {
+  assert.deepEqual(nomes(copoes, "loja"), copoes[0].grupos[0].produtos.map((x) => x.nome));
+  assert.deepEqual(nomes(copoes, "preco"), [
+    "COPÃO VODKA", "COPÃO VODKA ASKOV", "COPÃO WHISKY MASTER GOLD", "COPÃO BUSCA BRISA",
+    "COPÃO VODKA SMIRNOFF", "COPÃO WHISKY PASSAPORT", "COPÃO WHISKY RED LABEL",
+  ]);
+  // Vodkas juntas, whiskies juntos; cada bloco pelo preço
+  assert.deepEqual(nomes(copoes, "semelhanca"), [
+    "COPÃO VODKA", "COPÃO VODKA ASKOV", "COPÃO VODKA SMIRNOFF",
+    "COPÃO WHISKY MASTER GOLD", "COPÃO WHISKY PASSAPORT", "COPÃO WHISKY RED LABEL",
+    "COPÃO BUSCA BRISA",
+  ]);
+});
+
+test("semelhança mantém as variações da mesma família juntas", () => {
+  const fam = (id: string, familia: string, variacao: string, preco: number) =>
+    p(id, `${familia} · ${variacao}`, preco, { familia_id: familia, familia_nome: familia, variacao_nome: variacao });
+  const latas: Secao[] = [{ id: "latas", nome: "Latas", produtos: [], grupos: [{ id: "latas", nome: null, produtos: [
+    fam("s1", "CERVEJA LATA SKOL", "269ML", 400), fam("s2", "CERVEJA LATA SKOL", "350ML", 450),
+    fam("i1", "CERVEJA LATA ITAIPAVA", "269ML", 350), fam("o1", "CERVEJA LATA ORIGINAL", "269ML", 500),
+    fam("i2", "CERVEJA LATA ITAIPAVA", "350ML", 400),
+  ] }] }];
+  assert.deepEqual(nomes(latas, "semelhanca"), [
+    "CERVEJA LATA ITAIPAVA · 269ML", "CERVEJA LATA ITAIPAVA · 350ML",
+    "CERVEJA LATA SKOL · 269ML", "CERVEJA LATA SKOL · 350ML", "CERVEJA LATA ORIGINAL · 269ML",
+  ]);
+  // Menor preço puro mistura as marcas
+  assert.deepEqual(nomes(latas, "preco").slice(0, 3), ["CERVEJA LATA ITAIPAVA · 269ML", "CERVEJA LATA ITAIPAVA · 350ML", "CERVEJA LATA SKOL · 269ML"]);
 });
