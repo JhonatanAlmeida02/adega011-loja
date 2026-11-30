@@ -127,3 +127,22 @@ test("semelhança mantém as variações da mesma família juntas", () => {
   // Menor preço puro mistura as marcas
   assert.deepEqual(nomes(latas, "preco").slice(0, 3), ["CERVEJA LATA ITAIPAVA · 269ML", "CERVEJA LATA ITAIPAVA · 350ML", "CERVEJA LATA SKOL · 269ML"]);
 });
+
+test("marca e preço: a mesma marca junta, cada grupo do mais barato; sem marca junta pela semelhança", () => {
+  const prod = (id: string, nome: string, preco: number, marca?: string) => p(id, nome, preco, { marca: marca ?? null });
+  const secao: Secao[] = [{ id: "e", nome: "Energéticos", produtos: [], grupos: [{ id: "e", nome: null, produtos: [
+    prod("r1", "RED BULL 269ML", 1300, "Red Bull"),
+    prod("b1", "BALY 2L MELANCIA", 1500, "Baly"),
+    prod("m1", "MONSTER 473ML", 1200, "Monster"),
+    prod("b2", "BALY 473ML", 800, "Baly"),
+    prod("r2", "RED BULL 473ML", 1800, "Red Bull"),
+    prod("x1", "COPO DESCARTAVEL 300ML", 100),
+    prod("x2", "COPO DESCARTAVEL 500ML", 150),
+  ] }] }];
+  assert.deepEqual(nomes(secao, "marca" as never), [
+    "COPO DESCARTAVEL 300ML", "COPO DESCARTAVEL 500ML",
+    "BALY 473ML", "BALY 2L MELANCIA",
+    "MONSTER 473ML",
+    "RED BULL 269ML", "RED BULL 473ML",
+  ]);
+});

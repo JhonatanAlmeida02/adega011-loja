@@ -7,6 +7,7 @@ import { combina } from "@/lib/busca";
 import type { DadosLoja, Produto } from "@/lib/tipos";
 import { textoBuscaProduto } from "@/lib/variacoes";
 import { montarSecoes, type Secao } from "@/lib/catalogo-secoes";
+import { ordemValida } from "@/lib/ordenar-produtos";
 import { rotuloCategoria } from "@/lib/categorias";
 import { cn } from "@/lib/utils";
 import { DivisorRua } from "@/components/marca/grafismos";
@@ -24,7 +25,8 @@ export function Catalogo({ loja }: { loja: DadosLoja }) {
     document.addEventListener("visibilitychange", atualizar);
     return () => { clearInterval(timer); window.removeEventListener("focus", atualizar); document.removeEventListener("visibilitychange", atualizar); };
   }, [router]);
-  const secoes = useMemo(() => montarSecoes(loja.categorias, loja.produtos), [loja.categorias, loja.produtos]);
+  const ordem = ordemValida(loja.config.ordem_produtos);
+  const secoes = useMemo(() => montarSecoes(loja.categorias, loja.produtos, ordem), [loja.categorias, loja.produtos, ordem]);
   const nomeCategoria = useMemo(
     () => new Map(loja.categorias.map((c) => [c.id, rotuloCategoria(c, loja.categorias)])),
     [loja.categorias],

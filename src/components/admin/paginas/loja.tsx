@@ -8,7 +8,8 @@ import { NOMES_DIAS, horaEmSP, modoEfetivo, prazoDoModo, proximaAberturaEm, prox
 import { NOMES_PAGAMENTO, type Configuracoes, type FaixaHorario, type FormaPagamento, type Horarios, type StatusManual } from "@/lib/tipos";
 import { apenasDigitos, cn, mascararTelefone } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import { Campo, Input, Interruptor } from "@/components/ui/campos";
+import { Campo, Input, Interruptor, Select } from "@/components/ui/campos";
+import { OPCOES_ORDEM_PRODUTOS, ordemValida, type OrdemProdutos } from "@/lib/ordenar-produtos";
 import { CabecalhoPagina, Carregando, Cartao } from "../ui";
 import { TaxasPagamento } from "../maquininhas";
 
@@ -21,6 +22,7 @@ export function PaginaLoja() {
       <div className="space-y-6">
         <StatusManualCard config={config} gravar={gravar} />
         <DadosLoja key={config.whatsapp + config.nome} config={config} gravar={gravar} />
+        <OrdemProdutosSite config={config} gravar={gravar} />
         <Pagamentos config={config} gravar={gravar} />
         <TaxasPagamento />
         <EditorHorarios config={config} gravar={gravar} />
@@ -246,6 +248,22 @@ function DadosLoja({ config, gravar }: Props) {
           <Button type="submit">Salvar dados</Button>
         </div>
       </form>
+    </Cartao>
+  );
+}
+
+/** Como o site ordena os produtos dentro de cada categoria. */
+function OrdemProdutosSite({ config, gravar }: Props) {
+  const atual = ordemValida(config.ordem_produtos);
+  return (
+    <Cartao>
+      <h2 className="titulo mb-2 text-3xl">Ordem dos produtos no site</h2>
+      <p className="mb-3 text-sm text-suave">Vale dentro de cada categoria. O catálogo em PDF tem a sua própria escolha na tela Exportar catálogo.</p>
+      <Campo label="Ordenar produtos" htmlFor="loja-ordem" ajuda={atual === "loja" ? "Ordem do painel, com as variações do mesmo produto juntas, da mais barata à mais cara" : OPCOES_ORDEM_PRODUTOS.find((o) => o.valor === atual)?.dica}>
+        <Select id="loja-ordem" value={atual} onChange={(e) => void gravar({ ordem_produtos: e.target.value as OrdemProdutos }, "Ordem dos produtos salva")}>
+          {OPCOES_ORDEM_PRODUTOS.map((o) => <option key={o.valor} value={o.valor}>{o.valor === "loja" ? "Padrão (como está hoje)" : o.rotulo}</option>)}
+        </Select>
+      </Campo>
     </Cartao>
   );
 }

@@ -258,7 +258,7 @@ export function PaginaProdutos() {
                         {p.marca && <span className="font-medium text-texto/70">{p.marca}</span>}
                         {p.eh_kit && <span className="text-rosa-texto">Kit</span>}
                         {p.preco_pendente && <span className="text-amarelo-texto">Preço pendente</span>}
-                        {!membros.some(visivel) && <span>Oculto</span>}
+                        {membros.every((v) => modoVisibilidade(v) === "pdv") ? <span className="text-rosa-texto">Só no PDV</span> : !membros.some(visivel) && <span>Oculto</span>}
                         {!p.variacoes && modoVisibilidade(p) === "automatico" && <span>Automático pelo estoque</span>}
                         {!p.disponivel && !p.preco_pendente && !p.variacoes && <span>Venda pausada</span>}
                       </span>

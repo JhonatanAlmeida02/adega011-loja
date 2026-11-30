@@ -1,3 +1,4 @@
+import { ordenarProdutos, type OrdemProdutos } from "./ordenar-produtos";
 import type { Categoria, Produto } from "./tipos";
 import { produtoVisivel } from "./visibilidade";
 
@@ -64,12 +65,25 @@ function agruparSemelhantes(produtos: Produto[]): Produto[] {
   );
 }
 
-export function montarSecoes(categorias: Categoria[], produtos: Produto[]): Secao[] {
+/** Mesma regra no site e no catálogo (cada SKU no seu cartão). */
+export function ordenarProdutosLoja(produtos: Produto[], modo?: OrdemProdutos): Produto[] {
+  return ordenarProdutos(produtos, modo, {
+    preco: (p) => p.preco,
+    nome: (p) => p.nome,
+    familia: (p) => p.familia_id ?? p.id,
+    nomeBase: (p) => p.familia_nome || p.nome,
+    marca: (p) => p.marca,
+  });
+}
+
+export function montarSecoes(categorias: Categoria[], produtos: Produto[], ordem?: OrdemProdutos): Secao[] {
   const visiveis = produtos.filter(produtoVisivel).sort((a, b) => a.ordem - b.ordem);
   const ids = new Set(categorias.map((c) => c.id));
   const ehSub = (c: Categoria) => !!c.pai_id && c.pai_id !== c.id && ids.has(c.pai_id);
   const ativas = categorias.filter((c) => c.ativa).sort((a, b) => a.ordem - b.ordem);
-  const daCategoria = (id: string) => agruparSemelhantes(visiveis.filter((p) => p.categoria_id === id));
+  // Padrão ("loja"): variações juntas, como sempre. As outras ordens vêm do painel (Loja → Ordem dos produtos).
+  const ordenar = (lista: Produto[]) => (ordem && ordem !== "loja" ? ordenarProdutosLoja(lista, ordem) : agruparSemelhantes(lista));
+  const daCategoria = (id: string) => ordenar(visiveis.filter((p) => p.categoria_id === id));
 
   const secoes: Secao[] = ativas
     .filter((c) => !ehSub(c))
@@ -83,7 +97,7 @@ export function montarSecoes(categorias: Categoria[], produtos: Produto[]): Seca
     })
     .filter((s) => s.produtos.length > 0);
   // Produtos de categorias inativas somem; os sem categoria vão para "Outros".
-  const orfaos = agruparSemelhantes(visiveis.filter((p) => !p.categoria_id));
+  const orfaos = ordenar(visiveis.filter((p) => !p.categoria_id));
   if (orfaos.length) secoes.push({ id: "outros", nome: "Outros", produtos: orfaos, grupos: [{ id: "outros", nome: null, produtos: orfaos }] });
   return secoes;
 }

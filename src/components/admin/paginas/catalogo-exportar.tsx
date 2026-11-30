@@ -5,6 +5,7 @@ import { ChevronDown, ChevronUp, Download, FileSpreadsheet, Printer, Upload } fr
 import { toast } from "sonner";
 import { useConfiguracoes } from "@/lib/admin/config";
 import { montarSecoes } from "@/lib/catalogo-secoes";
+import { OPCOES_ORDEM_PRODUTOS, ordemValida } from "@/lib/ordenar-produtos";
 import { contarItens, montarCatalogo, ordenarSecoes, planilhaCatalogo, precosIguais, type ItemCatalogo, type OrdemProdutos, type SecaoCatalogo } from "@/lib/catalogo-exportar";
 import { gerarFolhaSvg } from "@/lib/catalogo-svg";
 import { estiloTexto, familiaCss, linksFontes, normalizarTema, TEMA_PADRAO, type TemaCatalogo } from "@/lib/catalogo-tema";
@@ -24,13 +25,8 @@ const semInscricao = () => () => {};
 const fmtData = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", year: "numeric" });
 const rodapeTexto = () => `Preços e disponibilidade de ${fmtData.format(new Date())}, sujeitos a alteração. Venda proibida para menores de 18 anos. Beba com moderação.`;
 
-const DICA_ORDEM: Record<OrdemProdutos, string> = {
-  loja: "Na mesma ordem dos produtos na loja",
-  preco: "Do mais barato para o mais caro, em cada categoria",
-  semelhanca: "Parecidos juntos (ex.: copões de vodka, depois de whisky), do mais barato para o mais caro",
-};
 
-type TemaSalvo = { usar_figma: boolean; tema: unknown; figma_link: string | null; ordem_categorias?: string[] | null };
+type TemaSalvo = { usar_figma: boolean; tema: unknown; figma_link: string | null; ordem_categorias?: string[] | null; ordem_produtos?: string | null };
 type Importado = { tema: TemaCatalogo; link: string; encontradas: string[]; faltando: string[]; decoracoes: number };
 
 /** Imagem (foto ou logo) como data:image/jpeg reduzida, para embutir no SVG do Figma. */
@@ -93,13 +89,14 @@ export function PaginaCatalogoExportar() {
       sb.from("categorias").select("id,nome,slug,ordem,ativa,pai_id").order("ordem"),
       sb.rpc("saldos_venda"),
       sb.from("produto_importacao").select("produto_id,codigo"),
-      sb.from("catalogo_tema").select("usar_figma,tema,figma_link,ordem_categorias").eq("id", 1).maybeSingle<TemaSalvo>(),
+      sb.from("catalogo_tema").select("usar_figma,tema,figma_link,ordem_categorias,ordem_produtos").eq("id", 1).maybeSingle<TemaSalvo>(),
     ]).then(([p, c, s, i, t]) => {
       if (!ativo) return;
       const erro = p.error ?? c.error ?? s.error;
       if (erro) return void toast.error(`Não foi possível carregar os produtos: ${erro.message}`);
       setTemaSalvo(t.data ?? { usar_figma: false, tema: null, figma_link: null });
       setOrdem(t.data?.ordem_categorias ?? null);
+      setOrdenarProdutos(ordemValida(t.data?.ordem_produtos));
       setDados({
         produtos: aplicarSaldos((p.data ?? []) as unknown as Produto[], (s.data ?? []) as { produto_id: string; saldo: number }[]),
         categorias: (c.data ?? []) as Categoria[],
@@ -146,6 +143,13 @@ export function PaginaCatalogoExportar() {
   const site = typeof window === "undefined" ? "" : window.location.host;
   const contato = [tel && `WhatsApp: ${mascararTelefone(tel)}`, config.instagram && `Instagram: @${config.instagram}`, site && `Peça pelo site: ${site}`].filter(Boolean) as string[];
 
+  // A ordem dos produtos fica salva para o próximo catálogo
+  const trocarOrdemProdutos = (nova: OrdemProdutos) => {
+    setOrdenarProdutos(nova);
+    void supabaseNavegador().rpc("salvar_ordem_produtos_catalogo", { p_ordem: nova }).then(({ error }) => {
+      if (error) toast.error(`Não foi possível salvar a ordem: ${error.message}`);
+    });
+  };
   const salvarOrdem = (nova: string[] | null) => {
     setOrdem(nova);
     void supabaseNavegador().rpc("salvar_ordem_catalogo", { p_ordem: nova }).then(({ error }) => {
@@ -235,13 +239,11 @@ export function PaginaCatalogoExportar() {
               <div className="flex min-h-12 flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2">
                 <label htmlFor="cat-ordenar" className="cursor-pointer">
                   <span className="block font-bold">Ordenar produtos</span>
-                  <span className="block text-sm text-suave">{DICA_ORDEM[ordenarProdutos]}</span>
+                  <span className="block text-sm text-suave">{OPCOES_ORDEM_PRODUTOS.find((o) => o.valor === ordenarProdutos)?.dica}</span>
                 </label>
-                <select id="cat-ordenar" value={ordenarProdutos} onChange={(e) => setOrdenarProdutos(e.target.value as OrdemProdutos)}
+                <select id="cat-ordenar" value={ordenarProdutos} onChange={(e) => trocarOrdemProdutos(e.target.value as OrdemProdutos)}
                   className="h-10 cursor-pointer rounded-full border border-borda bg-superficie-2 px-3 text-sm">
-                  <option value="loja">Ordem da loja</option>
-                  <option value="preco">Menor preço primeiro</option>
-                  <option value="semelhanca">Semelhança</option>
+                  {OPCOES_ORDEM_PRODUTOS.map((o) => <option key={o.valor} value={o.valor}>{o.rotulo}</option>)}
                 </select>
               </div>
             </div>
