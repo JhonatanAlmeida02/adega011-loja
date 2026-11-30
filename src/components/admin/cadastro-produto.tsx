@@ -11,7 +11,7 @@ import { Tabs } from "radix-ui";
 import { toast } from "sonner";
 import { supabaseNavegador } from "@/lib/supabase/navegador";
 import { ordenarArvore, rotuloCategoria } from "@/lib/categorias";
-import { removerImagem, useUploadsPendentes } from "@/lib/admin/imagens";
+import { fotosAusentes, removerImagem, useUploadsPendentes } from "@/lib/admin/imagens";
 import { revalidarLoja } from "@/app/admin/acoes";
 import type { Categoria, Produto } from "@/lib/tipos";
 import { centavosParaCampo, cn, formatarPreco, paraCentavos } from "@/lib/utils";
@@ -169,10 +169,36 @@ function Formulario({ dados, existente }: { dados: DadosCadastro; existente: boo
     toast.success("Produto vinculado à grade. Defina o nome da variação e salve o cadastro.");
   };
 
+  // Sem apagar fotos aqui: o Next esconde a página ao navegar (o rascunho fica) e
+  // a limpeza apagava as fotos ainda não salvas; ao voltar e salvar, o produto
+  // ficava com o link de uma foto que não existe mais.
   useEffect(() => {
     montado.current = true;
-    return () => { montado.current = false; if (!emSalvar.current) uploads.concluir(null); };
-  }, [uploads]);
+    return () => { montado.current = false; };
+  }, []);
+
+  // Foto que sumiu do servidor: avisa e limpa o campo para enviar de novo
+  const [fotosSumidas, setFotosSumidas] = useState<string[]>([]);
+  const limparFotosAusentes = (ausentes: Set<string>) => {
+    if (!ausentes.size) return [];
+    const nomes: string[] = [];
+    if (f.foto_url && ausentes.has(f.foto_url) && !comVariacoes) nomes.push(f.nome || "Produto");
+    for (const v of variacoes) if (comVariacoes && v.foto_url && ausentes.has(v.foto_url)) nomes.push(v.nome || "Variação");
+    setF((x) => (x.foto_url && ausentes.has(x.foto_url) ? { ...x, foto_url: null } : x));
+    setVariacoes((vs) => vs.map((v) => (v.foto_url && ausentes.has(v.foto_url) ? { ...v, foto_url: null } : v)));
+    setFotosSumidas(nomes);
+    return nomes;
+  };
+  const conferiuFotos = useRef(false);
+  useEffect(() => {
+    if (conferiuFotos.current || !existente) return;
+    conferiuFotos.current = true;
+    void fotosAusentes([dados.produto.foto_url, ...dados.variacoes.map((v) => v.foto_url)]).then((ausentes) => {
+      if (montado.current) limparFotosAusentes(ausentes);
+    });
+    // Só na abertura do cadastro
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const enviar = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -206,8 +232,14 @@ function Formulario({ dados, existente }: { dados: DadosCadastro; existente: boo
       toast.error("Confira os campos destacados."); return;
     }
     emSalvar.current = true; setSalvando(true);
-    let salvo = false;
     try {
+      // Nunca grava o link de uma foto que não existe mais no servidor
+      const sumidas = limparFotosAusentes(await fotosAusentes(comVariacoes ? variacoes.map((v) => v.foto_url) : [f.foto_url]));
+      if (sumidas.length) {
+        setAba("fotos");
+        toast.error("Algumas fotos não estão mais no servidor. Envie de novo e salve.");
+        return;
+      }
       const p_dados = { categoria_id: f.categoria_id, nome: f.nome.trim(), descricao: f.descricao.trim(), preco,
         foto_url: f.foto_url, destaque: f.destaque, disponivel: f.disponivel, ativo: modoVisibilidade(f) !== "oculto",
         visibilidade: modoVisibilidade(f), consumo_proprio: !!f.consumo_proprio,
@@ -222,7 +254,7 @@ function Formulario({ dados, existente }: { dados: DadosCadastro; existente: boo
         p_custos: custosParaSalvar.map(([produto_id, valor]) => ({ produto_id, custo: valor.trim() ? paraCentavos(valor) : null })),
       });
       if (error || !data) { setErros({ geral: error?.message ?? "Não foi possível salvar." }); return; }
-      salvo = true;
+      setFotosSumidas([]);
       uploads.concluir(comVariacoes ? variacoes.map((v) => v.foto_url) : f.foto_url);
       if (existente && !dados.produto.familia_id && !comVariacoes && dados.produto.foto_url && dados.produto.foto_url !== f.foto_url) void removerImagem(dados.produto.foto_url);
       await revalidarLoja().catch(() => null);
@@ -233,7 +265,6 @@ function Formulario({ dados, existente }: { dados: DadosCadastro; existente: boo
     } finally {
       emSalvar.current = false;
       if (montado.current) setSalvando(false);
-      else if (!salvo) uploads.concluir(null);
     }
   };
 
@@ -261,6 +292,9 @@ function Formulario({ dados, existente }: { dados: DadosCadastro; existente: boo
       </div>
       <Button type="submit" size="sm" className="rounded-lg shadow-none" disabled={salvando}><Check />{salvando ? "Salvando…" : "Salvar produto"}</Button>
     </header>
+    {fotosSumidas.length > 0 && <p role="alert" className="mb-4 rounded-lg border border-amarelo/40 bg-amarelo/10 px-3 py-2 text-sm text-amarelo-texto">
+      A foto não está mais no servidor e não aparece na loja: <strong>{fotosSumidas.join(", ")}</strong>. Envie a foto de novo na aba Fotos e salve.
+    </p>}
     {erros.geral && <p role="alert" className="mb-4 rounded-lg border border-perigo/40 bg-perigo/10 px-3 py-2 text-sm text-perigo">{erros.geral}</p>}
     <fieldset disabled={salvando} className="min-w-0">
       <legend className="sr-only">Cadastro do produto</legend>
