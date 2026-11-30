@@ -40,7 +40,7 @@ export async function carregarLoja(): Promise<DadosLoja> {
       .from("produtos")
       .select(
         "id,categoria_id,nome,descricao,preco,preco_de,foto_url,destaque,disponivel,ativo,visibilidade,consumo_proprio,ordem,controla_estoque,estoque,eh_kit,unidade_estoque,volume_unidade,unidades_pacote,vende_pacote,preco_pendente,familia_id,familia_nome,variacao_atributo,variacao_nome,marca," +
-          "grupos:grupos_opcoes(id,produto_id,nome,minimo,maximo,ordem,opcoes(id,grupo_id,nome,preco,disponivel,ordem))",
+          "grupos:grupos_opcoes(id,produto_id,nome,minimo,maximo,repetir,ordem,opcoes(id,grupo_id,nome,preco,disponivel,ordem))",
       )
       .order("ordem"),
     sb.from("regioes_entrega").select("id,nome,taxa,ordem,ativa").order("ordem"),

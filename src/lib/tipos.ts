@@ -88,6 +88,8 @@ export interface GrupoOpcoes {
   nome: string;
   minimo: number;
   maximo: number;
+  /** Com máximo > 1: a mesma opção pode ser escolhida várias vezes (ex.: 4× gelo de coco). */
+  repetir?: boolean;
   ordem: number;
   opcoes: Opcao[];
 }
@@ -131,6 +133,13 @@ export interface Produto {
   /** O que vem no kit, com foto (vitrine; vem de composicao_vitrine) */
   composicao?: ItemComposicao[];
 
+}
+
+/** "COCO, COCO, MARACUJÁ" → "2× COCO, MARACUJÁ" (mantém a ordem da primeira vez). */
+export function resumoOpcoes(nomes: string[]): string {
+  const contagem = new Map<string, number>();
+  for (const n of nomes) contagem.set(n, (contagem.get(n) ?? 0) + 1);
+  return [...contagem].map(([n, q]) => (q > 1 ? `${q}× ${n}` : n)).join(", ");
 }
 
 /** Está em promoção? (preço normal guardado e maior que o cobrado) */

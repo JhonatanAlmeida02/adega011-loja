@@ -1591,6 +1591,95 @@ test("promoção: preço promocional no cadastro, selo e preço riscado na loja,
   }
 });
 
+test("opções repetidas: 4× o mesmo gelo na loja e no PDV; opção sem estoque some sozinha", async ({ page, browser, request }) => {
+  const s = Date.now().toString(36).toUpperCase();
+  const rest = async (tabela: string, dados: unknown) => {
+    const r = await request.post(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/rest/v1/${tabela}`, {
+    headers: { apikey: process.env.SUPABASE_SERVICE_ROLE_KEY!, Authorization: `Bearer ${process.env.SUPABASE_SERVICE_ROLE_KEY}`, Prefer: "return=minimal" },
+    data: dados,
+  });
+    if (!r.ok()) console.log(tabela, await r.text());
+    return r;
+  };
+  const [coco, uva, kit, grupo] = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
+  const combo = `Combo Gelos ${s}`;
+  expect((await rest("produtos", [
+    { id: coco, nome: `Gelo Coco ${s}`, preco: 300, eh_kit: false, controla_estoque: true, estoque: 10, visibilidade: "oculto", ativo: false },
+    { id: uva, nome: `Gelo Uva ${s}`, preco: 300, eh_kit: false, controla_estoque: true, estoque: 0, visibilidade: "oculto", ativo: false },
+    { id: kit, nome: combo, preco: 5000, eh_kit: true, controla_estoque: false, estoque: 0, visibilidade: "visivel", ativo: true },
+  ])).ok()).toBe(true);
+  expect((await rest("grupos_opcoes", { id: grupo, produto_id: kit, nome: "Gelo de sabor", minimo: 4, maximo: 4, ordem: 0 })).ok()).toBe(true);
+  expect((await rest("opcoes", [
+    { grupo_id: grupo, nome: `COCO ${s}`, preco: 0, ordem: 0, componente_id: coco, quantidade_consumo: 1 },
+    { grupo_id: grupo, nome: `UVA ${s}`, preco: 0, ordem: 1, componente_id: uva, quantidade_consumo: 1 },
+  ])).ok()).toBe(true);
+  const escolher4 = async (dialogo: ReturnType<Page["getByRole"]>) => {
+    await dialogo.getByRole("heading", { name: "Gelo de sabor" }).click();
+    // Automático: a opção sem estoque não aparece
+    await expect(dialogo.getByText(`UVA ${s}`)).toHaveCount(0);
+    const mais = dialogo.getByRole("button", { name: `Mais 1 COCO ${s}` });
+    for (let i = 0; i < 4; i++) await mais.click();
+    await expect(mais).toBeDisabled();
+    await expect(dialogo).toContainText(`4× COCO ${s}`);
+  };
+
+  // Loja (salvar uma configuração no painel atualiza o cache da loja)
+  await entrar(page);
+  await page.goto("/admin/loja");
+  const chave = page.getByRole("switch", { name: "Promoções em primeiro" });
+  await chave.click();
+  await expect(page.getByText("Promoções no topo do site")).toBeVisible();
+  await chave.click();
+  await expect(page.getByText("Promoções na ordem normal")).toBeVisible();
+  const loja = await (await browser.newContext()).newPage();
+  await abrirLoja(loja);
+  await expect(async () => {
+    await loja.reload();
+    await loja.getByLabel("Buscar produto").fill(s);
+    await expect(loja.getByRole("button", { name: `Escolher ${combo}` })).toBeVisible({ timeout: 3000 });
+  }).toPass({ timeout: 20_000 });
+  await loja.getByRole("button", { name: `Escolher ${combo}` }).click();
+  const detalhe = loja.getByRole("dialog", { name: combo });
+  await escolher4(detalhe);
+  await detalhe.getByRole("button", { name: /^Adicionar/ }).click();
+  await loja.getByRole("button", { name: /Ver carrinho/ }).click();
+  await expect(loja.getByRole("dialog")).toContainText(`4× COCO ${s}`);
+  await loja.context().close();
+
+  // PDV: vende e baixa 4 gelos
+  await page.goto("/admin/pdv");
+  const abrir = page.getByRole("button", { name: "Abrir caixa" });
+  await expect(abrir.or(page.getByLabel("Buscar produto no PDV"))).toBeVisible();
+  const abriuAgora = await abrir.isVisible();
+  if (abriuAgora) {
+    await page.getByLabel("Troco inicial (R$)").fill("0");
+    await abrir.click();
+  }
+  await page.getByLabel("Buscar produto no PDV").fill(s);
+  await page.getByRole("button", { name: `Vender ${combo}` }).click();
+  const opcoes = page.getByRole("dialog", { name: combo });
+  await escolher4(opcoes);
+  await opcoes.getByRole("button", { name: /Adicionar · R\$ 50,00/ }).click();
+  const venda = page.getByRole("complementary");
+  await venda.getByRole("button", { name: "Ir para pagamento", exact: true }).click();
+  await venda.getByLabel("Recebido", { exact: true }).fill("50");
+  await venda.getByRole("button", { name: "Finalizar · R$ 50,00" }).click();
+  const cupom = page.getByRole("dialog", { name: /Venda #/ });
+  await expect(cupom).toContainText(`4× COCO ${s}`);
+  const estoque = await request.get(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/rest/v1/produtos?id=eq.${coco}&select=estoque`, {
+    headers: { apikey: process.env.SUPABASE_SERVICE_ROLE_KEY!, Authorization: `Bearer ${process.env.SUPABASE_SERVICE_ROLE_KEY}` },
+  });
+  expect((await estoque.json())[0].estoque).toBe(6);
+  await cupom.getByRole("button", { name: "Nova venda" }).click();
+  if (abriuAgora) {
+    await page.getByRole("button", { name: "Fechar caixa" }).click();
+    const fechar = page.getByRole("dialog", { name: "Fechar caixa" });
+    await fechar.getByLabel("Dinheiro contado na gaveta (R$)").fill("50");
+    await fechar.getByRole("button", { name: "Fechar caixa" }).click();
+    await expect(page.getByRole("dialog", { name: "Caixa fechado" })).toBeVisible();
+  }
+});
+
 test("ordens de entrada: excluir pendente pela lista e cancelada por dentro; o XML pode ser importado de novo", async ({ page }) => {
   const nf = String(Date.now()).slice(-8);
   const chave = `352611123456780001995500100${nf}1234567`.slice(0, 44).padEnd(44, "0");

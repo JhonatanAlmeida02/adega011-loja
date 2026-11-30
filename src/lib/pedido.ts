@@ -1,13 +1,5 @@
 import type { LinhaSalva } from "./carrinho";
-import {
-  NOMES_PAGAMENTO,
-  produtoDisponivel,
-  type Configuracoes,
-  type FormaPagamento,
-  type Opcao,
-  type Produto,
-  type RegiaoEntrega,
-} from "./tipos";
+import { NOMES_PAGAMENTO, produtoDisponivel, resumoOpcoes, type Configuracoes, type FormaPagamento, type Opcao, type Produto, type RegiaoEntrega } from "./tipos";
 import { apenasDigitos, formatarPreco, mascararTelefone, paraCentavos } from "./utils";
 
 export interface LinhaCarrinho {
@@ -58,7 +50,7 @@ export function contarItens(linhas: LinhaCarrinho[]): number {
 
 /** "Copão de Askov (+ Baly)" */
 export function nomeComOpcoes(nome: string, opcoes: { nome: string }[] = []): string {
-  return opcoes.length ? `${nome} (+ ${opcoes.map((o) => o.nome).join(", ")})` : nome;
+  return opcoes.length ? `${nome} (+ ${resumoOpcoes(opcoes.map((o) => o.nome))})` : nome;
 }
 
 export type TipoPedido = "entrega" | "retirada";

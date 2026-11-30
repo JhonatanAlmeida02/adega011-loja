@@ -2,6 +2,17 @@ import type { ItemPedido } from "@/lib/tipos";
 import { NOMES_PAGAMENTO, type FormaPagamento } from "@/lib/tipos";
 import { formatarPreco } from "@/lib/utils";
 
+/** Mesma opção repetida vira uma linha só ("4× COCO"). */
+function agruparOpcoes(opcoes: { nome: string; preco: number }[]): { nome: string; preco: number; qtd: number }[] {
+  const linhas: { nome: string; preco: number; qtd: number }[] = [];
+  for (const o of opcoes) {
+    const igual = linhas.find((l) => l.nome === o.nome && l.preco === o.preco);
+    if (igual) igual.qtd++;
+    else linhas.push({ nome: o.nome, preco: o.preco, qtd: 1 });
+  }
+  return linhas;
+}
+
 export interface DadosCupom {
   numero: number;
   criado_em: string;
@@ -43,10 +54,10 @@ export function Cupom({ dados, loja }: { dados: DadosCupom; loja: { nome: string
           <p>
             {it.quantidade}x {it.nome}
           </p>
-          {it.opcoes?.map((o, j) => (
+          {agruparOpcoes(it.opcoes ?? []).map((o, j) => (
             <p key={j} className="pl-3">
-              + {o.nome}
-              {o.preco ? ` ${formatarPreco(o.preco)}` : ""}
+              + {o.qtd > 1 ? `${o.qtd}× ` : ""}{o.nome}
+              {o.preco ? ` ${formatarPreco(o.preco * o.qtd)}` : ""}
             </p>
           ))}
           <p className="flex justify-between">

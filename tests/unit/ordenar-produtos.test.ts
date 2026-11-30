@@ -51,3 +51,14 @@ test("promoção: desconto e promoções em primeiro (sem mudar a ordem entre el
   assert.deepEqual(ids({}), ["x3", "x4", "x2", "x1"]);
   assert.deepEqual(ids({ promocoesPrimeiro: true }), ["x4", "x2", "x3", "x1"]);
 });
+
+test("opções repetidas: resumo 2× e quem permite repetir", async () => {
+  const { resumoOpcoes } = await import("../../src/lib/tipos");
+  const { permiteRepetir } = await import("../../src/components/loja/escolha-opcoes");
+  assert.equal(resumoOpcoes(["COCO", "COCO", "MARACUJÁ", "COCO"]), "3× COCO, MARACUJÁ");
+  assert.equal(resumoOpcoes([]), "");
+  const g = { id: "g", produto_id: "p", nome: "Gelo", minimo: 4, maximo: 4, ordem: 0, opcoes: [] };
+  assert.equal(permiteRepetir(g), true);
+  assert.equal(permiteRepetir({ ...g, repetir: false }), false);
+  assert.equal(permiteRepetir({ ...g, maximo: 1 }), false);
+});
