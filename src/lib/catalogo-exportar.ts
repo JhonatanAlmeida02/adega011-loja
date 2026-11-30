@@ -1,4 +1,4 @@
-import { normalizar } from "./busca";
+import { chaveSemelhanca, ordenarProdutos, type OrdemProdutos } from "./ordenar-produtos";
 import type { Secao } from "./catalogo-secoes";
 import { produtoDisponivel, type Produto } from "./tipos";
 
@@ -33,48 +33,18 @@ export interface OpcoesCatalogo {
   ordenarProdutos?: OrdemProdutos;
 }
 
-/** loja = ordem do painel; preco = menor para o maior; semelhanca = parecidos juntos (e, dentro, pelo preço). */
-export type OrdemProdutos = "loja" | "preco" | "semelhanca";
+export type { OrdemProdutos };
+export { chaveSemelhanca };
 
-const PALAVRAS_VAZIAS = new Set(["de", "da", "do", "das", "dos", "e", "com", "c", "ml", "l", "lt", "litro", "litros", "un", "und", "unid", "g", "kg"]);
-
-/**
- * Chave de semelhança: as duas primeiras palavras que dizem o que é o produto
- * (sem tamanhos, números e "de/com"). Ex.: "COPÃO WHISKY RED LABEL" → "copao whisky";
- * "COMBO DE GIN ECO 900ML" → "combo gin"; "FARDO ITAIPAVA 350ML COM 12UN" → "fardo itaipava".
- */
-export function chaveSemelhanca(nome: string): string {
-  return normalizar(nome)
-    .split(/[^a-z0-9]+/)
-    .filter((t) => t && !/\d/.test(t) && !PALAVRAS_VAZIAS.has(t))
-    .slice(0, 2)
-    .join(" ");
-}
-
-const porNome = (a: ItemCatalogo, b: ItemCatalogo) => a.nome.localeCompare(b.nome, "pt-BR");
-
-/**
- * Ordena os itens de uma subcategoria.
- * Semelhança: junta os parecidos (mesmas duas primeiras palavras) e, dentro deles,
- * as variações da mesma família; cada bloco começa pelo mais barato.
- */
+/** Ordena os itens de uma subcategoria (mesma regra do site; ver ordenar-produtos). */
 export function ordenarItens(itens: ItemCatalogo[], modo: OrdemProdutos = "loja"): ItemCatalogo[] {
-  if (modo === "loja") return itens;
-  if (modo === "preco") return [...itens].sort((a, b) => a.preco - b.preco || porNome(a, b));
-  const familia = (i: ItemCatalogo) => i.produtos[0]?.familia_id ?? i.chave;
-  const nomeBase = (i: ItemCatalogo) => i.produtos[0]?.familia_nome || i.nome;
-  const menorDe = (chave: (i: ItemCatalogo) => string) => {
-    const m = new Map<string, number>();
-    for (const i of itens) { const k = chave(i); m.set(k, Math.min(m.get(k) ?? Infinity, i.preco)); }
-    return m;
-  };
-  const bloco = (i: ItemCatalogo) => chaveSemelhanca(nomeBase(i)) || normalizar(i.nome);
-  const menorBloco = menorDe(bloco);
-  const menorFamilia = menorDe(familia);
-  return [...itens].sort((a, b) =>
-    menorBloco.get(bloco(a))! - menorBloco.get(bloco(b))! || bloco(a).localeCompare(bloco(b))
-    || menorFamilia.get(familia(a))! - menorFamilia.get(familia(b))! || familia(a).localeCompare(familia(b))
-    || a.preco - b.preco || porNome(a, b));
+  return ordenarProdutos(itens, modo, {
+    preco: (i) => i.preco,
+    nome: (i) => i.nome,
+    familia: (i) => i.produtos[0]?.familia_id ?? i.chave,
+    nomeBase: (i) => i.produtos[0]?.familia_nome || i.nome,
+    marca: (i) => i.produtos[0]?.marca,
+  });
 }
 
 /** Ordena as seções pela ordem escolhida para o catálogo (as novas ficam no fim). */

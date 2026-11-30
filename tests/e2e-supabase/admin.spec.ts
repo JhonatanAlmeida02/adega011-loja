@@ -1418,6 +1418,92 @@ test("marca: cadastro cria a marca, lista filtra e busca, loja mostra e acha pel
   await expect(page.getByText("Produto excluído")).toBeVisible();
 });
 
+test("só no PDV some do site e do catálogo e continua no PDV; site ordena por marca e preço", async ({ page, browser }) => {
+  const sufixo = Date.now().toString(36).toUpperCase();
+  await entrar(page);
+  const form = page.locator('[data-testid="cadastro-produto"]:visible');
+  const criar = async (nome: string, preco: string, marca: string, visibilidade?: string) => {
+    await page.goto("/admin/produtos");
+    await page.getByRole("button", { name: "Novo produto" }).first().click();
+    await form.getByLabel("Nome", { exact: true }).fill(nome);
+    await form.getByLabel("Preço (R$)").fill(preco);
+    await form.getByLabel("Marca").fill(marca);
+    if (visibilidade) await form.getByLabel("Visibilidade na loja").selectOption(visibilidade);
+    await form.getByRole("button", { name: "Salvar produto" }).click();
+    await expect(page.getByText("Produto criado")).toBeVisible();
+  };
+  const soPdv = `So PDV ${sufixo}`;
+  await criar(soPdv, "7,00", `Balcao ${sufixo}`, "pdv");
+  await expect(page.getByRole("row").filter({ hasText: soPdv })).toContainText("Só no PDV");
+  // Marca X: R$ 5 e R$ 20; marca Y: R$ 10
+  await criar(`Ordem ${sufixo} X barato`, "5,00", `X ${sufixo}`);
+  await criar(`Ordem ${sufixo} Y`, "10,00", `Y ${sufixo}`);
+  await criar(`Ordem ${sufixo} X caro`, "20,00", `X ${sufixo}`);
+
+  // Site: ordem "Marca e preço"
+  await page.goto("/admin/loja");
+  await page.getByLabel("Ordenar produtos").selectOption("marca");
+  await expect(page.getByText("Ordem dos produtos salva")).toBeVisible();
+  const loja = await (await browser.newContext()).newPage();
+  await abrirLoja(loja);
+  await loja.getByLabel("Buscar produto").fill(sufixo);
+  const cartoes = () => loja.getByRole("button", { name: /^Ver detalhes de / }).evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")!.replace("Ver detalhes de ", "")));
+  await expect.poll(cartoes).toEqual([`Ordem ${sufixo} X barato`, `Ordem ${sufixo} X caro`, `Ordem ${sufixo} Y`]);
+  // O produto só do PDV não aparece no site
+  expect((await cartoes()).includes(soPdv)).toBe(false);
+
+  // Menor preço: X barato, Y, X caro
+  await page.getByLabel("Ordenar produtos").selectOption("preco");
+  await expect(async () => {
+    await loja.reload();
+    await loja.getByLabel("Buscar produto").fill(sufixo);
+    await expect(loja.getByRole("button", { name: /^Ver detalhes de / }).first()).toBeVisible();
+    expect(await cartoes()).toEqual([`Ordem ${sufixo} X barato`, `Ordem ${sufixo} Y`, `Ordem ${sufixo} X caro`]);
+  }).toPass({ timeout: 20_000 });
+  await loja.context().close();
+  await page.getByLabel("Ordenar produtos").selectOption("loja");
+
+  // Catálogo: fora; a ordem "Marca e preço" fica salva
+  await page.goto("/admin/exportar-catalogo");
+  const folha = page.getByTestId("folha-catalogo");
+  await expect(folha.getByRole("article", { name: `Ordem ${sufixo} Y` })).toBeVisible();
+  await expect(folha.getByRole("article", { name: soPdv })).toHaveCount(0);
+  await page.getByLabel("Ordenar produtos").selectOption("marca");
+  await page.waitForTimeout(500);
+  await page.reload();
+  await expect(page.getByLabel("Ordenar produtos")).toHaveValue("marca");
+  await page.getByLabel("Ordenar produtos").selectOption("loja");
+  await page.waitForTimeout(500);
+
+  // PDV: continua à venda
+  await page.goto("/admin/pdv");
+  const abrir = page.getByRole("button", { name: "Abrir caixa" });
+  await expect(abrir.or(page.getByLabel("Buscar produto no PDV"))).toBeVisible();
+  const abriuAgora = await abrir.isVisible();
+  if (abriuAgora) {
+    await page.getByLabel("Troco inicial (R$)").fill("0");
+    await abrir.click();
+  }
+  await page.getByLabel("Buscar produto no PDV").fill(soPdv);
+  await expect(page.getByRole("button", { name: `Vender ${soPdv}` })).toBeVisible();
+  if (abriuAgora) {
+    await page.getByRole("button", { name: "Fechar caixa" }).click();
+    const fechar = page.getByRole("dialog", { name: "Fechar caixa" });
+    await fechar.getByLabel("Dinheiro contado na gaveta (R$)").fill("0");
+    await fechar.getByRole("button", { name: "Fechar caixa" }).click();
+    await expect(page.getByRole("dialog", { name: "Caixa fechado" })).toBeVisible();
+  }
+
+  // Limpeza
+  for (const nome of [soPdv, `Ordem ${sufixo} X barato`, `Ordem ${sufixo} Y`, `Ordem ${sufixo} X caro`]) {
+    await page.goto("/admin/produtos");
+    await abrirAcoes(page, nome);
+    await page.getByRole("button", { name: "Excluir produto" }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Excluir" }).click();
+    await expect(page.getByText("Produto excluído")).toBeVisible();
+  }
+});
+
 test("ordens de entrada: excluir pendente pela lista e cancelada por dentro; o XML pode ser importado de novo", async ({ page }) => {
   const nf = String(Date.now()).slice(-8);
   const chave = `352611123456780001995500100${nf}1234567`.slice(0, 44).padEnd(44, "0");

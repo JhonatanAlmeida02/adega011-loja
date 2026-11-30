@@ -19,6 +19,9 @@ export type Horarios = Record<string, FaixaHorario[]>;
 
 export type StatusManual = "auto" | "aberta" | "fechada";
 
+export type { OrdemProdutos } from "./ordenar-produtos";
+import type { OrdemProdutos } from "./ordenar-produtos";
+
 export interface Configuracoes {
   nome: string;
   slogan: string;
@@ -36,6 +39,8 @@ export interface Configuracoes {
   chave_pix: string;
   /** Pix automático (Mercado Pago): QR Code no checkout e confirmação sozinha */
   pix_online?: boolean;
+  /** Ordem dos produtos em cada categoria do site (ver ordenar-produtos). */
+  ordem_produtos?: OrdemProdutos;
   tempo_entrega: string;
   banner_titulo: string;
   banner_texto: string;
@@ -95,7 +100,7 @@ export interface Produto {
   destaque: boolean;
   disponivel: boolean;
   ativo: boolean;
-  visibilidade?: "automatico" | "visivel" | "oculto";
+  visibilidade?: "automatico" | "visivel" | "oculto" | "pdv";
   consumo_proprio?: boolean;
   ordem: number;
   controla_estoque: boolean;
