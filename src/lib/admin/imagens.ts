@@ -82,9 +82,29 @@ export async function removerImagem(url: string | null | undefined) {
 }
 
 /**
+ * Fotos do Storage que não existem mais (o servidor responde 400/404).
+ * Falha de rede não conta como ausente: na dúvida, a foto fica.
+ */
+export async function fotosAusentes(urls: (string | null | undefined)[]): Promise<Set<string>> {
+  const marcador = `/storage/v1/object/public/${BUCKET_FOTOS}/`;
+  const unicas = [...new Set(urls.filter((u): u is string => !!u && u.includes(marcador)))];
+  const ausentes = await Promise.all(unicas.map(async (url) => {
+    try {
+      const r = await fetch(url, { method: "HEAD", cache: "no-store" });
+      return r.status === 400 || r.status === 404 ? url : null;
+    } catch {
+      return null;
+    }
+  }));
+  return new Set(ausentes.filter((u): u is string => !!u));
+}
+
+/**
  * Guarda as imagens enviadas enquanto um formulário está aberto.
- * - concluir(urlSalva): apaga as enviadas que não ficaram no registro salvo.
- * - concluir(null): formulário cancelado, apaga todas as não utilizadas.
+ * - concluir(urlSalva): depois de salvar, apaga as enviadas que não ficaram no registro.
+ * - concluir(null): apaga todas as não utilizadas. Não chame ao esconder/desmontar a
+ *   tela: com Cache Components o Next só ESCONDE a página (o rascunho continua lá) e,
+ *   se o usuário voltar e salvar, gravaria links de fotos já apagadas.
  * A remoção também confere o banco para nunca apagar uma imagem ainda referenciada.
  */
 export function useUploadsPendentes() {

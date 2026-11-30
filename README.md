@@ -29,7 +29,7 @@ Loja virtual / cardápio digital da **Adega011**: o cliente monta o pedido pelo 
 - **PDV** (venda no balcão): abrir caixa, vender tocando nos produtos (com adicionais), desconto em R$ ou %, troco calculado, cupom para impressora térmica de 80 mm, sangria/suprimento e fechamento com conferência da gaveta.
 - **Estoque**: controle por produto, entrada de mercadoria, ajuste por contagem e histórico. Vendas do site e do balcão baixam sozinhas; cancelar devolve; no zero o produto aparece como esgotado.
 - **Relatórios**: faturamento, pedidos, ticket médio, por dia, por forma de pagamento, site × balcão e mais vendidos.
-- **Produtos**: criar, editar e excluir, adicionais, controle de estoque, foto por upload (reduzida para WebP no próprio celular) ou **colando o link de uma imagem** (o servidor baixa, reduz e guarda no Storage), destaque, esgotado, visível e ordem por arrastar. Fotos trocadas, descartadas ou de produtos excluídos são apagadas do Storage.
+- **Produtos**: criar, editar e excluir, adicionais, controle de estoque, foto por upload (reduzida para WebP no próprio celular) ou **colando o link de uma imagem** (o servidor baixa, reduz e guarda no Storage), destaque, esgotado, visível e ordem por arrastar. Fotos trocadas ou de produtos excluídos são apagadas do Storage. Uma foto enviada e ainda não salva **não** é apagada ao sair do cadastro: o Next guarda a tela como rascunho, e você pode voltar e salvar. Ao abrir um cadastro e ao salvar, o painel confere se as fotos ainda existem no servidor; se alguma sumiu, avisa quais e pede para enviar de novo.
 - **Categorias**: criar, renomear, ocultar e reordenar arrastando (mouse, toque ou teclado).
 - **Banner**: título, texto, botão, link e imagem, com pré-visualização.
 - **Entrega**: frete por km (taxa inicial, valor por km, raio máximo) ou por região, pedido mínimo, tempo de entrega e liga/desliga de entrega e retirada.
@@ -354,7 +354,7 @@ são revertidos com `ROLLBACK` (a numeração sequencial pode apresentar lacunas
 
 
 O formulário fica em `/admin/produtos/novo` e a edição em
-`/admin/produtos/[id]`. Fotos descartadas ao sair são removidas do Storage.
+`/admin/produtos/[id]`. Ao sair sem salvar, a foto enviada fica guardada para o rascunho (o Next mantém a tela; ao voltar, é só salvar).
 O RPC `salvar_produto_com_kit` exige admin, aceita somente os campos do
 cadastro e mantém o saldo de estoque protegido. O identificador do rascunho
 é reutilizado em tentativas de salvar, evitando duplicação após falha de rede.

@@ -32,7 +32,8 @@ async function abrirAcoes(page: Page, produto: string) {
 async function editarProduto(page: Page, produto: string) {
   await abrirAcoes(page, produto);
   await page.getByRole("menuitem", { name: "Editar produto" }).click();
-  await expect(page.getByTestId("cadastro-produto")).toBeVisible();
+  // O Next mantém cadastros anteriores escondidos na página: vale o visível
+  await expect(page.locator('[data-testid="cadastro-produto"]:visible')).toBeVisible();
 }
 
 /** Liga/desliga "Disponível para venda" pelo menu de ações. */
@@ -119,7 +120,7 @@ test("editar preço e esgotar produto reflete na loja", async ({ page, browser }
   await entrar(page);
   await irPara(page, "Produtos");
   await editarProduto(page, "IPA 473 ml");
-  await page.getByTestId("cadastro-produto").getByLabel("Preço (R$)").fill("16,50");
+  await page.locator('[data-testid="cadastro-produto"]:visible').getByLabel("Preço (R$)").fill("16,50");
   await page.getByRole("button", { name: "Salvar produto" }).click();
   await expect(page.getByText("Produto atualizado")).toBeVisible();
   await alternarDisponivel(page, "Vodka Premium 1 L");
@@ -134,7 +135,7 @@ test("editar preço e esgotar produto reflete na loja", async ({ page, browser }
   // Desfaz para não afetar outros testes
   await alternarDisponivel(page, "Vodka Premium 1 L");
   await editarProduto(page, "IPA 473 ml");
-  await page.getByTestId("cadastro-produto").getByLabel("Preço (R$)").fill("14,90");
+  await page.locator('[data-testid="cadastro-produto"]:visible').getByLabel("Preço (R$)").fill("14,90");
   await page.getByRole("button", { name: "Salvar produto" }).click();
   await expect(page.getByText("Produto atualizado").first()).toBeVisible();
 });
@@ -167,7 +168,7 @@ test("criar produto com foto, categoria nova e reordenar", async ({ page, browse
   await page.getByRole("tab", { name: "Fotos", exact: true }).click();
   await page.locator('input[type="file"]').setInputFiles("public/icons/icon-512.png");
   await expect(page.getByText("Imagem enviada")).toBeVisible({ timeout: 15_000 });
-  const form = page.getByTestId("cadastro-produto");
+  const form = page.locator('[data-testid="cadastro-produto"]:visible');
   await form.getByRole("tab", { name: "Dados gerais", exact: true }).click();
   await form.getByLabel("Nome", { exact: true }).fill(produto);
   await form.getByLabel("Preço (R$)").fill("12,00");
@@ -326,12 +327,14 @@ test("link de recuperação inválido volta com aviso; nova senha exige login", 
   await expect(page).toHaveURL(/\/admin\/recuperar\?erro=link$/);
 });
 
-test("foto enviada e descartada (ou substituída) é apagada do Storage", async ({ page, request }) => {
+test("fotos: sair e voltar ao cadastro não apaga a foto; substituída é apagada; foto que sumiu avisa", async ({ page, request }) => {
   await entrar(page);
   await page.getByRole("link", { name: "Produtos", exact: true }).click();
+  // O Next mantém cadastros anteriores escondidos na página: vale o visível
+  const form = page.locator('[data-testid="cadastro-produto"]:visible');
 
   const urlOriginal = async () => {
-    const img = page.getByTestId("cadastro-produto").getByAltText("Pré-visualização");
+    const img = form.getByAltText("Pré-visualização");
     if (!(await img.count())) return "";
     const src = await img.getAttribute("src");
     return decodeURIComponent(new URL(src!, "http://x").searchParams.get("url")!);
@@ -339,41 +342,67 @@ test("foto enviada e descartada (ou substituída) é apagada do Storage", async 
   const enviar = async (arquivo: string) => {
     await page.getByRole("tab", { name: "Fotos", exact: true }).click();
     const antes = await urlOriginal();
-    await page.getByTestId("cadastro-produto").locator('input[type="file"]').setInputFiles(arquivo);
+    await form.locator('input[type="file"]').setInputFiles(arquivo);
     // Espera a pré-visualização trocar para a imagem recém-enviada
     await expect.poll(urlOriginal, { timeout: 15_000 }).not.toBe(antes);
     return urlOriginal();
   };
   const existe = async (url: string) => (await request.get(url)).status() === 200;
+  const salvarNovo = async (nome: string) => {
+    await form.getByRole("tab", { name: "Dados gerais", exact: true }).click();
+    await form.getByLabel("Nome", { exact: true }).fill(nome);
+    await form.getByLabel("Preço (R$)").fill("9,90");
+    await form.getByRole("button", { name: "Salvar produto" }).click();
+    await expect(page.getByText("Produto criado")).toBeVisible();
+  };
 
-  // 1) Envia e fecha sem salvar => apaga
-  await page.getByRole("button", { name: "Novo produto" }).first().click();
-  const descartada = await enviar("public/icons/icon-192.png");
-  expect(await existe(descartada)).toBe(true);
-  await page.getByRole("button", { name: "Voltar para produtos" }).click();
-  await expect.poll(() => existe(descartada)).toBe(false);
-
-  // 2) Envia duas, salva com a segunda => a primeira some, a segunda fica
+  // 1) Produto já cadastrado (como o Drinkball): envia a foto, vai para a lista sem
+  //    salvar, volta (o Next mantém o rascunho) e salva. A foto tem de continuar no servidor.
   const nome = `Teste foto ${Date.now().toString(36)}`;
   await page.getByRole("button", { name: "Novo produto" }).first().click();
-  const primeira = await enviar("public/icons/icon-192.png");
-  const segunda = await enviar("public/icons/icon-512.png");
-  expect(primeira).not.toBe(segunda);
-  const form = page.getByTestId("cadastro-produto");
-  await form.getByRole("tab", { name: "Dados gerais", exact: true }).click();
-  await form.getByLabel("Nome", { exact: true }).fill(nome);
-  await form.getByLabel("Preço (R$)").fill("9,90");
+  await salvarNovo(nome);
+  await editarProduto(page, nome);
+  const foto = await enviar("public/icons/icon-192.png");
+  await page.getByRole("button", { name: "Voltar para produtos" }).click();
+  await expect(page).toHaveURL(/\/admin\/produtos$/);
+  await page.waitForTimeout(1000);
+  expect(await existe(foto)).toBe(true);
+  await page.goBack();
+  await expect.poll(urlOriginal).toBe(foto);
   await form.getByRole("button", { name: "Salvar produto" }).click();
-  await expect(page.getByText("Produto criado")).toBeVisible();
-  await expect.poll(() => existe(primeira)).toBe(false);
-  expect(await existe(segunda)).toBe(true);
+  await expect(page.getByText("Produto atualizado")).toBeVisible();
+  await page.waitForTimeout(1000);
+  expect(await existe(foto)).toBe(true);
+  // A vitrine/lista usa a mesma foto
+  await expect.poll(async () => decodeURIComponent((await page.getByRole("row").filter({ hasText: nome }).locator("img").first().getAttribute("src")) ?? "")).toContain(foto.split("/").pop()!);
 
-  // 3) Excluir o produto apaga a foto
+  // 2) Na edição, troca a foto e salva: a antiga some, a nova fica
+  await editarProduto(page, nome);
+  const nova = await enviar("public/icons/icon-512.png");
+  expect(nova).not.toBe(foto);
+  await form.getByRole("button", { name: "Salvar produto" }).click();
+  await expect(page.getByText("Produto atualizado")).toBeVisible();
+  await expect.poll(() => existe(foto)).toBe(false);
+  expect(await existe(nova)).toBe(true);
+
+  // 3) A foto some do servidor: o cadastro avisa e não grava o link quebrado
+  const caminho = nova.split("/storage/v1/object/public/")[1];
+  const apagou = await request.delete(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/${caminho}`, {
+    headers: { Authorization: `Bearer ${process.env.SUPABASE_SERVICE_ROLE_KEY}`, apikey: process.env.SUPABASE_SERVICE_ROLE_KEY! },
+  });
+  expect(apagou.ok()).toBe(true);
+  await page.goto("/admin/produtos");
+  await editarProduto(page, nome);
+  await expect(form.getByRole("alert").filter({ hasText: "não está mais no servidor" })).toContainText(nome);
+  await page.getByRole("tab", { name: "Fotos", exact: true }).click();
+  await expect(form.getByAltText("Pré-visualização")).toHaveCount(0);
+
+  // 4) Excluir o produto
+  await page.goto("/admin/produtos");
   await abrirAcoes(page, nome);
   await page.getByRole("button", { name: "Excluir produto" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Excluir" }).click();
   await expect(page.getByText("Produto excluído")).toBeVisible();
-  await expect.poll(() => existe(segunda)).toBe(false);
 });
 
 test("importar foto por link (e recusar link que não é imagem)", async ({ page, request }) => {
@@ -382,7 +411,7 @@ test("importar foto por link (e recusar link que não é imagem)", async ({ page
   await entrar(page);
   await irPara(page, "Produtos");
   await editarProduto(page, "IPA 473 ml");
-  const form = page.getByTestId("cadastro-produto");
+  const form = page.locator('[data-testid="cadastro-produto"]:visible');
 
   await form.getByRole("tab", { name: "Fotos", exact: true }).click();
   await form.getByRole("button", { name: "Colar link" }).click();
@@ -405,9 +434,10 @@ test("importar foto por link (e recusar link que não é imagem)", async ({ page
   const img = await request.get(original);
   expect(img.headers()["content-type"]).toBe("image/webp");
 
-  // Fecha sem salvar: a imagem importada é descartada do Storage
+  // Sai sem salvar: a imagem fica (o Next guarda o rascunho e o usuário pode voltar e salvar)
   await page.getByRole("button", { name: "Voltar para produtos" }).click();
-  await expect.poll(async () => (await request.get(original)).status()).not.toBe(200);
+  await page.waitForTimeout(1000);
+  expect((await request.get(original)).status()).toBe(200);
 });
 
 test("estoque: entrada, esgota com pedidos e volta ao cancelar", async ({ page, browser }) => {
@@ -544,7 +574,8 @@ test("produtos: clicar no título da coluna ordena de A a Z e de Z a A", async (
       .filter((t) => t.includes("R$"))
       .map((t) => Number(t.replace(/[^\d,]/g, "").replace(",", ".")));
   const emOrdem = (v: number[]) => v.every((x, i) => i === 0 || v[i - 1] <= x);
-  const porNome = (a: string, b: string) => a.localeCompare(b, "pt-BR");
+  // Igual à tabela: números em ordem natural ("9" antes de "34")
+  const porNome = (a: string, b: string) => a.localeCompare(b, "pt-BR", { numeric: true, sensitivity: "base" }) || a.localeCompare(b, "pt-BR");
 
   const descricao = tabela.getByRole("columnheader", { name: "Descrição" });
   await descricao.getByRole("button").click();
