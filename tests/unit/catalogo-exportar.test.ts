@@ -9,7 +9,7 @@ const p = (id: string, nome: string, preco: number, extra: Partial<Produto> = {}
 
 const secoes: Secao[] = [
   { id: "cervejas", nome: "Cervejas", produtos: [], grupos: [{ id: "cervejas", nome: null, produtos: [
-    p("ipa", "IPA 473 ml", 1490, { descricao: 'Lupulada; "gelada"' }),
+    p("ipa", "IPA 473 ml", 1490, { descricao: 'Lupulada; "gelada"', marca: "Colorado" }),
     p("esg", "Pilsen", 590, { controla_estoque: true, estoque: 0 }),
   ] }] },
   { id: "tabacaria", nome: "Tabacaria", produtos: [], grupos: [{ id: "cigarros", nome: "Cigarros", produtos: [
@@ -41,12 +41,12 @@ test("escolher categorias", () => {
 
 test("planilha para Excel: BOM, ponto e vírgula, vírgula decimal, aspas e uma linha por SKU", () => {
   const csv = planilhaCatalogo(montarCatalogo(secoes, { secoes: null, soDisponiveis: false, separarVariacoes: false }), new Map([["ipa", "IPA-473"]]));
-  assert.ok(csv.startsWith("﻿Categoria;Subcategoria;Produto;Variação;SKU;Preço (R$);Disponível;Descrição\r\n"));
+  assert.ok(csv.startsWith("﻿Categoria;Subcategoria;Produto;Marca;Variação;SKU;Preço (R$);Disponível;Descrição\r\n"));
   const linhas = csv.trim().split("\r\n");
   assert.equal(linhas.length, 1 + 4);
-  assert.equal(linhas[1], 'Cervejas;;IPA 473 ml;;IPA-473;14,90;Sim;"Lupulada; ""gelada"""');
-  assert.equal(linhas[2], "Cervejas;;Pilsen;;;5,90;Não;");
-  assert.equal(linhas[4], "Tabacaria;Cigarros;Rothmans;Vermelho;;10,00;Não;");
+  assert.equal(linhas[1], 'Cervejas;;IPA 473 ml;Colorado;;IPA-473;14,90;Sim;"Lupulada; ""gelada"""');
+  assert.equal(linhas[2], "Cervejas;;Pilsen;;;;5,90;Não;");
+  assert.equal(linhas[4], "Tabacaria;Cigarros;Rothmans;;Vermelho;;10,00;Não;");
   // Texto que começa com "=" não vira fórmula
   const perigoso = planilhaCatalogo(montarCatalogo([{ ...secoes[0], grupos: [{ id: "x", nome: null, produtos: [p("x", "=SOMA(1)", 100)] }] }], { secoes: null, soDisponiveis: false, separarVariacoes: false }), new Map());
   assert.ok(perigoso.includes(";'=SOMA(1);"));
@@ -75,8 +75,8 @@ test("ordem das categorias só do catálogo (as novas vão para o fim)", () => {
 
 test("planilha com variações separadas: produto da família e a variação na coluna própria", () => {
   const csv = planilhaCatalogo(montarCatalogo(secoes, { secoes: null, soDisponiveis: false }), new Map());
-  assert.ok(csv.includes("Tabacaria;Cigarros;Rothmans;Azul;;10,00;Sim;"));
-  assert.ok(csv.includes("Tabacaria;Cigarros;Rothmans;Vermelho;;10,00;Não;"));
+  assert.ok(csv.includes("Tabacaria;Cigarros;Rothmans;;Azul;;10,00;Sim;"));
+  assert.ok(csv.includes("Tabacaria;Cigarros;Rothmans;;Vermelho;;10,00;Não;"));
 });
 
 test("chave de semelhança: as duas palavras que dizem o que é, sem tamanho nem 'de'", () => {

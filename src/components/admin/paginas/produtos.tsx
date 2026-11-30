@@ -28,6 +28,7 @@ export function PaginaProdutos() {
   const [busca, setBusca] = useState("");
   const [tipo, setTipo] = useState("todos");
   const [situacao, setSituacao] = useState("todas");
+  const [marca, setMarca] = useState("todas");
   const [ordem, setOrdem] = useState("cadastro");
   const [ordenando, setOrdenando] = useState(false);
   const [coluna, setColuna] = useState<{ chave: Coluna; desc: boolean } | null>(null);
@@ -97,6 +98,7 @@ export function PaginaProdutos() {
       const membros = p.variacoes ?? [p];
       if (filtro === "sem" ? !!p.categoria_id : filtro !== "todas" && !doFiltro.has(p.categoria_id ?? "")) return false;
       if (tipo === "kits" && !p.eh_kit || tipo === "variacoes" && !p.variacoes || tipo === "simples" && (p.eh_kit || p.variacoes)) return false;
+      if (marca === "sem" ? !!p.marca : marca !== "todas" && p.marca !== marca) return false;
       if (situacao !== "todas" && !membros.some((v) => situacao === "pendente" ? v.preco_pendente : situacao === "ativos" ? produtoVisivel({ ...v, saldo_venda: saldos?.get(v.id) }) : !produtoVisivel({ ...v, saldo_venda: saldos?.get(v.id) }))) return false;
       return combina(`${textoBuscaProduto(p)} ${membros.map((v) => `${metadata.get(v.id)?.codigo ?? ""} ${metadata.get(v.id)?.codigo_pai ?? ""}`).join(" ")}`, busca);
     });
@@ -104,8 +106,9 @@ export function PaginaProdutos() {
     if (ordem === "preco") lista.sort((a, b) => a.preco - b.preco);
     if (coluna) lista.sort((a, b) => compararColuna(valores.get(a.id)!, valores.get(b.id)!, a.nome, b.nome, coluna.chave, coluna.desc));
     return lista;
-  }, [agrupados, filtro, busca, tipo, situacao, ordem, metadata, coluna, valores, doFiltro, saldos]);
-  const podeOrdenar = filtro !== "todas" && !busca.trim() && tipo === "todos" && situacao === "todas" && ordem === "cadastro" && !coluna;
+  }, [agrupados, filtro, busca, tipo, situacao, marca, ordem, metadata, coluna, valores, doFiltro, saldos]);
+  const marcas = useMemo(() => [...new Set(produtos.dados.map((p) => p.marca).filter((m): m is string => !!m))].sort((a, b) => a.localeCompare(b, "pt-BR")), [produtos.dados]);
+  const podeOrdenar = filtro !== "todas" && !busca.trim() && tipo === "todos" && situacao === "todas" && marca === "todas" && ordem === "cadastro" && !coluna;
   // Clique no título: A→Z (menor primeiro), de novo Z→A, de novo volta à ordem anterior
   const ordenarPor = (chave: Coluna) => {
     setOrdenando(false);
@@ -190,12 +193,17 @@ export function PaginaProdutos() {
         <div className="produtos-ferramentas">
           <div className="produtos-busca relative">
             <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-suave" />
-            <Input type="search" aria-label="Buscar produto" placeholder="Pesquisar por nome ou código (SKU)" value={busca} onChange={(e) => setBusca(e.target.value)} className="pl-9" />
+            <Input type="search" aria-label="Buscar produto" placeholder="Pesquisar por nome, marca ou código (SKU)" value={busca} onChange={(e) => setBusca(e.target.value)} className="pl-9" />
           </div>
           <Select aria-label="Filtrar por categoria" value={filtro} onChange={(e) => { setFiltro(e.target.value); setOrdenando(false); }}>
             <option value="todas">Todas as categorias</option>
             {ordenarArvore(categorias.dados).map((c) => <option key={c.id} value={c.id}>{rotuloCategoria(c, categorias.dados)}</option>)}
             <option value="sem">Sem categoria</option>
+          </Select>
+          <Select aria-label="Filtrar por marca" value={marca} onChange={(e) => { setMarca(e.target.value); setOrdenando(false); }}>
+            <option value="todas">Todas as marcas</option>
+            {marcas.map((m) => <option key={m} value={m}>{m}</option>)}
+            <option value="sem">Sem marca</option>
           </Select>
           <Select aria-label="Filtrar por situação" value={situacao} onChange={(e) => { setSituacao(e.target.value); setOrdenando(false); }}>
             <option value="todas">Situação: todas</option><option value="ativos">Visíveis</option><option value="inativos">Ocultos</option><option value="pendente">Preço pendente</option>
@@ -247,6 +255,7 @@ export function PaginaProdutos() {
                         {p.nome}{p.variacoes && <span className="ml-1 text-xs text-rosa-texto">({p.variacoes.length} variações)</span>}
                       </button>
                       <span className="ml-2 inline-flex flex-wrap gap-x-2 text-[.7rem] text-suave">
+                        {p.marca && <span className="font-medium text-texto/70">{p.marca}</span>}
                         {p.eh_kit && <span className="text-rosa-texto">Kit</span>}
                         {p.preco_pendente && <span className="text-amarelo-texto">Preço pendente</span>}
                         {!membros.some(visivel) && <span>Oculto</span>}

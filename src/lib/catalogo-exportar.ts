@@ -184,7 +184,7 @@ function celula(valor: string): string {
  * (para os acentos abrirem certos). Uma linha por SKU.
  */
 export function planilhaCatalogo(catalogo: SecaoCatalogo[], skus: Map<string, string>): string {
-  const linhas = [["Categoria", "Subcategoria", "Produto", "Variação", "SKU", "Preço (R$)", "Disponível", "Descrição"]];
+  const linhas = [["Categoria", "Subcategoria", "Produto", "Marca", "Variação", "SKU", "Preço (R$)", "Disponível", "Descrição"]];
   for (const s of catalogo) {
     for (const g of s.grupos) {
       for (const item of g.itens) {
@@ -193,7 +193,7 @@ export function planilhaCatalogo(catalogo: SecaoCatalogo[], skus: Map<string, st
           const v = variacoes.get(p.id);
           if (item.variacoes.length && !v) continue; // variação filtrada (esgotada)
           linhas.push([
-            s.nome, g.nome ?? "", item.variacoes.length ? item.nome : p.familia_nome || item.nome, v?.nome ?? p.variacao_nome ?? "", skus.get(p.id) ?? "",
+            s.nome, g.nome ?? "", item.variacoes.length ? item.nome : p.familia_nome || item.nome, p.marca ?? "", v?.nome ?? p.variacao_nome ?? "", skus.get(p.id) ?? "",
             precoPlanilha(v?.preco ?? item.preco), (v ? v.disponivel : item.disponivel) ? "Sim" : "Não", item.descricao ?? "",
           ]);
         }

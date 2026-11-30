@@ -112,6 +112,9 @@ export interface Produto {
   saldo_venda?: number;
   familia_id?: string | null;
   familia_nome?: string | null;
+  /** Marca (a mesma em todas as variações). */
+  marca_id?: string | null;
+  marca?: string | null;
   variacao_atributo?: string | null;
   variacao_nome?: string | null;
   /** Agrupamento somente para exibição; carrinho e estoque usam os SKUs. */

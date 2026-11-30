@@ -17,7 +17,7 @@ import { Campo, Input } from "@/components/ui/campos";
 import { CabecalhoPagina, Carregando, Cartao, LinhaInterruptor } from "../ui";
 
 const COLUNAS =
-  "id,categoria_id,nome,descricao,preco,foto_url,destaque,disponivel,ativo,visibilidade,consumo_proprio,ordem,controla_estoque,estoque,eh_kit,unidade_estoque,volume_unidade,unidades_pacote,vende_pacote,preco_pendente,familia_id,familia_nome,variacao_atributo,variacao_nome";
+  "id,categoria_id,nome,descricao,preco,foto_url,destaque,disponivel,ativo,visibilidade,consumo_proprio,ordem,controla_estoque,estoque,eh_kit,unidade_estoque,volume_unidade,unidades_pacote,vende_pacote,preco_pendente,familia_id,familia_nome,variacao_atributo,variacao_nome,marca";
 const LOGO_PADRAO = "/marca/logo-selo-preto.svg";
 
 const semInscricao = () => () => {};
