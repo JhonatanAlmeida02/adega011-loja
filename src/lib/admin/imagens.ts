@@ -53,23 +53,39 @@ export async function enviarImagem(arquivo: File, pasta: "produtos" | "banner"):
   return sb.storage.from(BUCKET_FOTOS).getPublicUrl(caminho).data.publicUrl;
 }
 
-/** Remove do bucket uma imagem enviada pelo painel (ignora URLs externas/locais). */
+/**
+ * Só remove a imagem se nenhum cadastro ainda apontar para ela.
+ * Essa checagem protege fotos já salvas de uma limpeza de uploads pendentes
+ * disparada por desmontagem/navegação do formulário.
+ */
 export async function removerImagem(url: string | null | undefined) {
   if (!url) return;
   const marcador = `/storage/v1/object/public/${BUCKET_FOTOS}/`;
   const i = url.indexOf(marcador);
   if (i === -1) return;
-  const { data, error } = await supabaseNavegador()
-    .storage.from(BUCKET_FOTOS)
-    .remove([url.slice(i + marcador.length)]);
+
+  const sb = supabaseNavegador();
+  const [produto, banner] = await Promise.all([
+    sb.from("produtos").select("id").eq("foto_url", url).limit(1).maybeSingle(),
+    sb.from("configuracoes").select("id").eq("banner_imagem_url", url).limit(1).maybeSingle(),
+  ]);
+
+  // Em caso de falha na consulta, preservar o arquivo é mais seguro que apagá-lo.
+  if (produto.error || banner.error) {
+    console.warn("[fotos] não foi possível verificar referências; imagem preservada:", produto.error?.message ?? banner.error?.message);
+    return;
+  }
+  if (produto.data || banner.data) return;
+
+  const { data, error } = await sb.storage.from(BUCKET_FOTOS).remove([url.slice(i + marcador.length)]);
   if (error || !data?.length) console.warn("[fotos] imagem não removida do Storage:", error?.message ?? url);
 }
 
 /**
  * Guarda as imagens enviadas enquanto um formulário está aberto.
  * - concluir(urlSalva): apaga as enviadas que não ficaram no registro salvo.
- * - concluir(null): formulário cancelado, apaga todas.
- * Evita fotos "órfãs" ocupando o Storage.
+ * - concluir(null): formulário cancelado, apaga todas as não utilizadas.
+ * A remoção também confere o banco para nunca apagar uma imagem ainda referenciada.
  */
 export function useUploadsPendentes() {
   const enviadas = useRef(new Set<string>());
