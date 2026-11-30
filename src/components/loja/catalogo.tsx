@@ -26,7 +26,9 @@ export function Catalogo({ loja }: { loja: DadosLoja }) {
     return () => { clearInterval(timer); window.removeEventListener("focus", atualizar); document.removeEventListener("visibilitychange", atualizar); };
   }, [router]);
   const ordem = ordemValida(loja.config.ordem_produtos);
-  const secoes = useMemo(() => montarSecoes(loja.categorias, loja.produtos, ordem), [loja.categorias, loja.produtos, ordem]);
+  const promocoesNoTopo = !!loja.config.promocoes_primeiro;
+  const secoes = useMemo(() => montarSecoes(loja.categorias, loja.produtos, ordem, { promocoesPrimeiro: promocoesNoTopo }),
+    [loja.categorias, loja.produtos, ordem, promocoesNoTopo]);
   const nomeCategoria = useMemo(
     () => new Map(loja.categorias.map((c) => [c.id, rotuloCategoria(c, loja.categorias)])),
     [loja.categorias],

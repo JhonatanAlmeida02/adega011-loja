@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Check, Pencil, Plus, Trash2, X } from "lucide-react";
+import { Check, ChevronDown, Pencil, Plus, Trash2, X } from "lucide-react";
 import { salvar, useTabela } from "@/lib/admin/dados";
 import { supabaseNavegador } from "@/lib/supabase/navegador";
 import type { Categoria } from "@/lib/tipos";
@@ -19,6 +19,20 @@ export function PaginaCategorias() {
   // Cada principal seguida das suas subcategorias (Destilados, Vodka, Gin…)
   const arvore = useMemo(() => ordenarArvore(dados), [dados]);
   const principais = arvore.filter((c) => c.nivel === 0);
+  // Sanfona: as subcategorias ficam recolhidas dentro da principal
+  const [abertas, setAbertas] = useState<Set<string>>(() => new Set());
+  const filhas = (id: string) => arvore.filter((x) => x.nivel === 1 && x.pai_id === id);
+  const comFilhas = principais.filter((p) => filhas(p.id).length > 0);
+  const visiveis = arvore.filter((c) => c.nivel === 0 || (c.pai_id && abertas.has(c.pai_id)));
+  const alternarAberta = (id: string, abrir?: boolean) => setAbertas((a) => {
+    const nova = new Set(a);
+    if (abrir ?? !nova.has(id)) nova.add(id); else nova.delete(id);
+    return nova;
+  });
+  // Arrastar uma principal recolhida leva as subcategorias escondidas junto
+  const reordenarVisiveis = (novos: typeof arvore) => {
+    void reordenar(novos.flatMap((c) => (c.nivel === 0 && !abertas.has(c.id) ? [c, ...filhas(c.id)] : [c])));
+  };
   const [editando, setEditando] = useState<{ id: string; nome: string } | null>(null);
 
   const slugUnico = (nome: string, ignorar?: string) => {
@@ -36,6 +50,7 @@ export function PaginaCategorias() {
     const resp = await supabaseNavegador().from("categorias").insert(registro).select().single();
     if (await salvar(Promise.resolve(resp), "Categoria criada")) {
       setDados((l) => [...l, resp.data as Categoria]);
+      if (novaPai) alternarAberta(novaPai, true);
       setNova("");
       setNovaPai("");
     }
@@ -60,6 +75,7 @@ export function PaginaCategorias() {
 
   const mudarPai = async (c: Categoria, pai: string) => {
     const pai_id = pai || null;
+    if (pai_id) alternarAberta(pai_id, true);
     const ok = await salvar(supabaseNavegador().from("categorias").update({ pai_id }).eq("id", c.id), pai_id ? "Agora é subcategoria" : "Agora é categoria principal");
     if (ok) setDados((l) => l.map((x) => (x.id === c.id ? { ...x, pai_id } : x)));
   };
@@ -109,10 +125,19 @@ export function PaginaCategorias() {
       {dados.length === 0 ? (
         <Vazio titulo="Sem categorias" texto="Crie categorias como Vinhos, Destilados, Cervejas e Combos." />
       ) : (
+        <>
+        {comFilhas.length > 0 && (
+          <div className="mb-2 flex justify-end">
+            <button type="button" className="cursor-pointer text-xs font-medium text-rosa-texto hover:underline"
+              onClick={() => setAbertas(abertas.size >= comFilhas.length ? new Set() : new Set(comFilhas.map((p) => p.id)))}>
+              {abertas.size >= comFilhas.length ? "Recolher todas" : "Expandir todas"}
+            </button>
+          </div>
+        )}
         <ListaOrdenavel
-          itens={arvore}
+          itens={visiveis}
           rotulo={(c) => c.nome}
-          onReordenar={reordenar}
+          onReordenar={reordenarVisiveis}
           renderizar={(c) =>
             editando?.id === c.id ? (
               <form
@@ -147,8 +172,13 @@ export function PaginaCategorias() {
                   <p className="rotulo text-[0.68rem] text-suave">{c.ativa ? "Visível" : "Oculta"} · #{c.slug}</p>
                 </div>
                 {/* Principal com subcategorias não pode virar subcategoria (só um nível) */}
-                {dados.some((x) => x.pai_id === c.id) ? (
-                  <span className="rotulo order-last w-full text-[0.68rem] text-suave sm:order-none sm:w-auto">{dados.filter((x) => x.pai_id === c.id).length === 1 ? "1 subcategoria" : `${dados.filter((x) => x.pai_id === c.id).length} subcategorias`}</span>
+                {c.nivel === 0 && filhas(c.id).length > 0 ? (
+                  <button type="button" aria-expanded={abertas.has(c.id)} onClick={() => alternarAberta(c.id)}
+                    aria-label={`${abertas.has(c.id) ? "Recolher" : "Expandir"} subcategorias de ${c.nome}`}
+                    className="rotulo order-last flex h-9 w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-borda px-3 text-[0.68rem] text-suave hover:border-rosa hover:text-rosa-texto sm:order-none sm:w-auto">
+                    {filhas(c.id).length === 1 ? "1 subcategoria" : `${filhas(c.id).length} subcategorias`}
+                    <ChevronDown aria-hidden className={cn("size-4 transition-transform", abertas.has(c.id) && "rotate-180")} />
+                  </button>
                 ) : (
                   <div className="order-last w-full sm:order-none sm:w-44">
                     <Select aria-label={`${c.nome} fica dentro de`} value={c.pai_id ?? ""} onChange={(e) => void mudarPai(c, e.target.value)} className="h-9 text-xs">
@@ -174,6 +204,7 @@ export function PaginaCategorias() {
             )
           }
         />
+        </>
       )}
     </>
   );

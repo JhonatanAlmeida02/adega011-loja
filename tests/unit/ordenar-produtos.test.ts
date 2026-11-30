@@ -34,3 +34,20 @@ test("só no PDV: fora do site e do catálogo", () => {
   assert.equal(produtoVisivel(produtos[4]), false);
   assert.ok(!montarSecoes([cat], produtos)[0].produtos.some((x) => x.id === "pdv"));
 });
+
+test("promoção: desconto e promoções em primeiro (sem mudar a ordem entre elas)", async () => {
+  const { emPromocao, descontoPromocao } = await import("../../src/lib/tipos");
+  assert.equal(emPromocao({ preco: 800, preco_de: 1000 }), true);
+  assert.equal(emPromocao({ preco: 1000, preco_de: 1000 }), false);
+  assert.equal(emPromocao({ preco: 1000, preco_de: null }), false);
+  assert.equal(descontoPromocao({ preco: 800, preco_de: 1000 }), 20);
+  const lista = [
+    p("x1", "GIN X 1", 3000, 0),
+    p("x2", "GIN X 2", 2000, 1, { preco_de: 2500 }),
+    p("x3", "GIN X 3", 1000, 2),
+    p("x4", "GIN X 4", 1500, 3, { preco_de: 1800 }),
+  ];
+  const ids = (opcoes: { promocoesPrimeiro?: boolean }) => montarSecoes([cat], lista, "preco", opcoes)[0].produtos.map((x) => x.id);
+  assert.deepEqual(ids({}), ["x3", "x4", "x2", "x1"]);
+  assert.deepEqual(ids({ promocoesPrimeiro: true }), ["x4", "x2", "x3", "x1"]);
+});

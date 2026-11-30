@@ -41,7 +41,7 @@ function resumoCusto(preco: string, custo: number | undefined): { valor: string;
     prejuizo: lucro < 0,
   };
 }
-interface VariacaoRascunho { foto_url: string | null; id: string; nome: string; codigo: string; preco: string; volume_unidade: number; unidades_pacote: number; ativo: boolean; visibilidade?: Visibilidade; disponivel: boolean; estoque: number; existente: boolean; vinculadoAgora?: boolean }
+interface VariacaoRascunho { foto_url: string | null; id: string; nome: string; codigo: string; preco: string; promo?: string; volume_unidade: number; unidades_pacote: number; ativo: boolean; visibilidade?: Visibilidade; disponivel: boolean; estoque: number; existente: boolean; vinculadoAgora?: boolean }
 
 function custoInvalido(valor: string): boolean {
   const centavos = paraCentavos(valor);
@@ -112,13 +112,15 @@ export function CadastroProduto({ produtoId }: { produtoId?: string }) {
 
 function Formulario({ dados, existente }: { dados: DadosCadastro; existente: boolean }) {
   const novoInsumo = !existente && dados.categorias.some((c) => c.id === dados.produto.categoria_id && ["insumos", "consumo-proprio"].includes(c.slug));
-  const [f, setF] = useState<Rascunho>({ ...dados.produto, ...(novoInsumo ? { consumo_proprio: true, visibilidade: "oculto", ativo: false } as const : {}), preco: existente && !dados.produto.preco_pendente ? centavosParaCampo(dados.produto.preco) : "", nome: dados.produto.familia_nome || dados.produto.nome });
+  const [f, setF] = useState<Rascunho>({ ...dados.produto, ...(novoInsumo ? { consumo_proprio: true, visibilidade: "oculto", ativo: false } as const : {}), preco: existente && !dados.produto.preco_pendente ? centavosParaCampo(dados.produto.preco_de ?? dados.produto.preco) : "", nome: dados.produto.familia_nome || dados.produto.nome });
+  // Promoção: vazio = sem promoção; o preço acima é o normal
+  const [promo, setPromo] = useState(dados.produto.preco_de && !dados.produto.familia_id ? centavosParaCampo(dados.produto.preco) : "");
   const [comVariacoes, setComVariacoes] = useState(!!dados.produto.familia_id);
   const [atributo, setAtributo] = useState(dados.produto.variacao_atributo ?? "Sabor");
   // SKU do produto simples/kit; com variações, é o SKU do produto (cada variação tem o seu)
   const [sku, setSku] = useState(dados.produto.familia_id ? dados.codigoPai : dados.codigos[dados.produto.id] ?? "");
   const [variacoes, setVariacoes] = useState<VariacaoRascunho[]>(dados.variacoes.map((p) => ({
-    foto_url: p.foto_url, id: p.id, nome: p.variacao_nome ?? "", codigo: dados.codigos[p.id] ?? "", preco: p.preco_pendente ? "" : centavosParaCampo(p.preco), volume_unidade: p.volume_unidade ?? 1, unidades_pacote: p.unidades_pacote ?? 1,
+    foto_url: p.foto_url, id: p.id, nome: p.variacao_nome ?? "", codigo: dados.codigos[p.id] ?? "", preco: p.preco_pendente ? "" : centavosParaCampo(p.preco_de ?? p.preco), promo: p.preco_de ? centavosParaCampo(p.preco) : "", volume_unidade: p.volume_unidade ?? 1, unidades_pacote: p.unidades_pacote ?? 1,
     ativo: p.ativo, visibilidade: modoVisibilidade(p), disponivel: p.disponivel, estoque: p.estoque, existente: true,
   })));
   const alterarVariacao = (id: string, campos: Partial<VariacaoRascunho>) => setVariacoes((vs) => vs.map((v) => v.id === id ? { ...v, ...campos } : v));
@@ -212,6 +214,13 @@ function Formulario({ dados, existente }: { dados: DadosCadastro; existente: boo
     if (custosParaSalvar.some(([, valor]) => custoInvalido(valor))) novos.custo = "Informe um custo válido, positivo ou zero.";
     if (!f.nome.trim()) novos.nome = "Informe o nome.";
     if (!comVariacoes && preco === null) novos.preco = "Informe um preço válido (ex.: 49,90).";
+    const promoInvalida = (normal: string, valor?: string) => {
+      if (!valor?.trim()) return false;
+      const p = paraCentavos(valor); const n = paraCentavos(normal);
+      return p === null || p < 1 || n === null || p >= n;
+    };
+    if (!comVariacoes && promoInvalida(f.preco, promo)) novos.promo = "O preço promocional precisa ser menor que o preço normal.";
+    if (comVariacoes && variacoes.some((v) => promoInvalida(v.preco, v.promo))) novos.variacoes = "O preço promocional de cada variação precisa ser menor que o preço normal.";
     if (!comVariacoes && !f.eh_kit && f.unidade_estoque === "ml" && (!Number.isInteger(f.volume_unidade) || (f.volume_unidade ?? 0) < 1 || (f.volume_unidade ?? 0) > 1000000)) novos.volume = "Informe o volume inteiro consumido por venda em ml.";
     if (!f.eh_kit && f.unidade_estoque !== "ml" && (!Number.isInteger(f.unidades_pacote ?? 1) || (f.unidades_pacote ?? 1) < 1 || (f.unidades_pacote ?? 1) > 1000000)) novos.pacote = "Informe quantas unidades vêm no pacote (de 1 a 1.000.000).";
     if (sku.trim().length > 100) novos.sku = "O SKU pode ter até 100 caracteres.";
@@ -228,7 +237,7 @@ function Formulario({ dados, existente }: { dados: DadosCadastro; existente: boo
     }
     setErros(novos);
     if (Object.keys(novos).length) {
-      setAba(novos.nome || novos.sku || novos.preco || novos.volume || novos.pacote ? "gerais" : novos.variacoes || novos.custo && comVariacoes ? "variacoes" : novos.kit ? "composicao" : "gerais");
+      setAba(novos.nome || novos.sku || novos.preco || novos.promo || novos.volume || novos.pacote ? "gerais" : novos.variacoes || novos.custo && comVariacoes ? "variacoes" : novos.kit ? "composicao" : "gerais");
       requestAnimationFrame(() => formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]:not([type="hidden"])')?.focus());
       toast.error("Confira os campos destacados."); return;
     }
@@ -246,13 +255,14 @@ function Formulario({ dados, existente }: { dados: DadosCadastro; existente: boo
         visibilidade: modoVisibilidade(f), consumo_proprio: !!f.consumo_proprio,
         controla_estoque: f.controla_estoque, eh_kit: !!f.eh_kit,
         unidade_estoque: f.unidade_estoque ?? "un", volume_unidade: f.volume_unidade ?? 1, unidades_pacote: f.unidades_pacote ?? 1, vende_pacote: !!f.vende_pacote, codigo: sku.trim(),
-        marca: (f.marca ?? "").replace(/\s+/g, " ").trim() };
+        marca: (f.marca ?? "").replace(/\s+/g, " ").trim(),
+        ...(comVariacoes ? {} : { preco_promocional: promo.trim() ? paraCentavos(promo) : null }) };
       const sb = supabaseNavegador();
       const { data, error } = await sb.rpc("salvar_cadastro_produto", {
         p_id: f.id, p_dados, p_componentes: f.eh_kit ? componentes : [],
         p_familia: comVariacoes ? f.familia_id ?? f.id : null,
         p_atributo: atributo.trim(),
-        p_variacoes: comVariacoes ? variacoes.map((v) => ({ id: v.id, foto_url: v.foto_url, nome: v.nome.trim(), codigo: v.codigo.trim(), preco: paraCentavos(v.preco), volume_unidade: v.volume_unidade, unidades_pacote: v.unidades_pacote, ativo: modoVisibilidade(v) !== "oculto", visibilidade: modoVisibilidade(v), disponivel: v.disponivel })) : [],
+        p_variacoes: comVariacoes ? variacoes.map((v) => ({ id: v.id, foto_url: v.foto_url, nome: v.nome.trim(), codigo: v.codigo.trim(), preco: paraCentavos(v.preco), preco_promocional: v.promo?.trim() ? paraCentavos(v.promo) : null, volume_unidade: v.volume_unidade, unidades_pacote: v.unidades_pacote, ativo: modoVisibilidade(v) !== "oculto", visibilidade: modoVisibilidade(v), disponivel: v.disponivel })) : [],
         p_custos: custosParaSalvar.map(([produto_id, valor]) => ({ produto_id, custo: valor.trim() ? paraCentavos(valor) : null })),
       });
       if (error || !data) { setErros({ geral: error?.message ?? "Não foi possível salvar." }); return; }
@@ -316,7 +326,7 @@ function Formulario({ dados, existente }: { dados: DadosCadastro; existente: boo
               const tipo = e.target.value; const kit = tipo === "kit";
               setComVariacoes(tipo === "variacoes"); set("eh_kit", kit);
               // O SKU acompanha o item: do produto simples vai para a 1ª variação e volta
-              if (tipo === "variacoes" && !comVariacoes) { setVariacoes((vs) => vs.length ? vs : [{ foto_url: f.foto_url, id: f.id, nome: "", codigo: sku, preco: f.preco, volume_unidade: f.volume_unidade ?? 1, unidades_pacote: f.unidades_pacote ?? 1, ativo: f.ativo, disponivel: f.disponivel, estoque: f.estoque, existente }]); if (!variacoes.length) setSku(""); }
+              if (tipo === "variacoes" && !comVariacoes) { setVariacoes((vs) => vs.length ? vs : [{ foto_url: f.foto_url, id: f.id, nome: "", codigo: sku, preco: f.preco, promo, volume_unidade: f.volume_unidade ?? 1, unidades_pacote: f.unidades_pacote ?? 1, ativo: f.ativo, disponivel: f.disponivel, estoque: f.estoque, existente }]); if (!variacoes.length) setSku(""); }
               if (tipo !== "variacoes" && comVariacoes && !sku && variacoes.length === 1) setSku(variacoes[0].codigo);
               if (kit && !componentes.length) setComponentes([{ componente_id: "", quantidade: 1 }]);
             }}><option value="simples">Produto simples</option><option value="variacoes">Produto com variações</option><option value="kit">Kit / fardo / copão</option></Select></Campo>
@@ -327,9 +337,10 @@ function Formulario({ dados, existente }: { dados: DadosCadastro; existente: boo
             </Campo>
             <Campo label={comVariacoes ? "SKU do produto" : "SKU (código)"} htmlFor="p-sku" erro={erros.sku} ajuda={comVariacoes ? "Código geral. Cada variação tem o seu SKU na aba Variações." : "Opcional. Código interno para achar o produto na busca."}><Input id="p-sku" value={sku} onChange={(e) => setSku(e.target.value)} maxLength={100} autoComplete="off" spellCheck={false} className="font-mono" aria-invalid={!!erros.sku} /></Campo>
             {!comVariacoes && <Campo label="Preço (R$)" htmlFor="p-preco" erro={erros.preco}><Input id="p-preco" inputMode="decimal" placeholder="0,00" value={f.preco} onChange={(e) => set("preco", e.target.value.replace(/[^\d,.]/g, ""))} aria-invalid={!!erros.preco} /></Campo>}
-            {!comVariacoes && f.eh_kit && <CampoCustoKit preco={f.preco} custo={custoKit} onVerComposicao={() => setAba("composicao")} />}
+            {!comVariacoes && <Campo label="Preço promocional (R$)" htmlFor="p-promo" erro={erros.promo} ajuda="Opcional. Vazio = sem promoção. É o valor cobrado no site e no PDV."><Input id="p-promo" inputMode="decimal" placeholder="—" value={promo} onChange={(e) => setPromo(e.target.value.replace(/[^\d,.]/g, ""))} aria-invalid={!!erros.promo} className="font-mono" /></Campo>}
+            {!comVariacoes && f.eh_kit && <CampoCustoKit preco={promo.trim() || f.preco} custo={custoKit} onVerComposicao={() => setAba("composicao")} />}
             {!comVariacoes && !f.eh_kit && (() => {
-              const c = resumoCusto(f.preco, paraCentavos(valorCusto(f.id)) ?? undefined);
+              const c = resumoCusto(promo.trim() || f.preco, paraCentavos(valorCusto(f.id)) ?? undefined);
               return <Campo label="Custo (R$)" htmlFor="p-custo" erro={erros.custo} ajuda={c.detalhe} className={c.prejuizo ? "[&_p]:text-perigo" : undefined}><Input id="p-custo" inputMode="decimal" placeholder="0,00" maxLength={16} value={valorCusto(f.id)} onChange={(e) => alterarCusto(f.id, e.target.value)} aria-invalid={!!erros.custo} className="font-mono" /></Campo>;
             })()}
           </div>
@@ -367,14 +378,15 @@ function Formulario({ dados, existente }: { dados: DadosCadastro; existente: boo
           <div className="border-t border-borda pt-5"><h3 className="mb-3 font-medium">Grade de variações <span className="ml-1 text-xs font-normal text-suave">({variacoes.length})</span></h3>
             <div className="relative overflow-x-auto rounded-lg border border-borda">
               <table className="w-full min-w-[960px] border-collapse text-left text-[13px]">
-                <thead className="bg-superficie-2 text-xs font-normal text-suave"><tr><th scope="col" className="w-16 px-3 py-2.5 font-medium">Foto</th><th scope="col" className="px-3 py-2.5 font-medium">Variação</th><th scope="col" className="w-44 px-3 py-2.5 font-medium">SKU</th><th scope="col" className="w-36 px-3 py-2.5 font-medium">Preço (R$)</th><th scope="col" className="w-40 px-3 py-2.5 font-medium">Custo (R$)</th>{f.unidade_estoque === "ml" && <th scope="col" className="w-32 px-3 py-2.5 font-medium">ml / venda</th>}{f.unidade_estoque !== "ml" && <th scope="col" className="w-28 px-3 py-2.5 font-medium">UN / pacote</th>}<th scope="col" className="w-24 px-3 py-2.5 text-right font-medium">Estoque</th><th scope="col" className="w-20 px-3 py-2.5 text-center font-medium">Visível</th><th scope="col" className="w-24 px-3 py-2.5 text-center font-medium">Disponível</th><th scope="col" className="w-12"><span className="sr-only">Ações</span></th></tr></thead>
+                <thead className="bg-superficie-2 text-xs font-normal text-suave"><tr><th scope="col" className="w-16 px-3 py-2.5 font-medium">Foto</th><th scope="col" className="px-3 py-2.5 font-medium">Variação</th><th scope="col" className="w-44 px-3 py-2.5 font-medium">SKU</th><th scope="col" className="w-36 px-3 py-2.5 font-medium">Preço (R$)</th><th scope="col" className="w-36 px-3 py-2.5 font-medium">Promoção (R$)</th><th scope="col" className="w-40 px-3 py-2.5 font-medium">Custo (R$)</th>{f.unidade_estoque === "ml" && <th scope="col" className="w-32 px-3 py-2.5 font-medium">ml / venda</th>}{f.unidade_estoque !== "ml" && <th scope="col" className="w-28 px-3 py-2.5 font-medium">UN / pacote</th>}<th scope="col" className="w-24 px-3 py-2.5 text-right font-medium">Estoque</th><th scope="col" className="w-20 px-3 py-2.5 text-center font-medium">Visível</th><th scope="col" className="w-24 px-3 py-2.5 text-center font-medium">Disponível</th><th scope="col" className="w-12"><span className="sr-only">Ações</span></th></tr></thead>
                 <tbody className="divide-y divide-borda">{variacoes.map((v, i) => <tr key={v.id} className="bg-superficie/40 hover:bg-superficie-2/60">
                   <td className="px-3 py-2"><button type="button" aria-label={`Foto de ${v.nome || `variação ${i + 1}`}`} onClick={() => { setFotoVariacaoId(v.id); setAba("fotos"); }} className="relative grid size-9 cursor-pointer place-items-center overflow-hidden rounded-lg border border-borda bg-superficie-2 text-suave hover:border-rosa hover:text-rosa-texto">{v.foto_url ? <Image src={v.foto_url} alt="" fill sizes="36px" className="object-cover" /> : <ImagePlus className="size-4" aria-hidden />}</button></td>
                   <td className="px-3 py-2"><Input id={`v-nome-${i}`} aria-label={`Nome da variação ${i + 1}`} maxLength={35} placeholder="Melancia, 269 ml…" value={v.nome} onChange={(e) => alterarVariacao(v.id, { nome: e.target.value })} aria-invalid={!!erros.variacoes && !v.nome.trim()} /></td>
                   <td className="px-3 py-2"><Input id={`v-sku-${i}`} aria-label={`SKU da variação ${i + 1}`} maxLength={100} autoComplete="off" spellCheck={false} className="font-mono" value={v.codigo} onChange={(e) => alterarVariacao(v.id, { codigo: e.target.value })} /></td>
                   <td className="px-3 py-2"><Input id={`v-preco-${i}`} aria-label={`Preço da variação ${i + 1} (R$)`} className="font-mono" inputMode="decimal" placeholder="0,00" value={v.preco} onChange={(e) => alterarVariacao(v.id, { preco: e.target.value.replace(/[^\d,.]/g, "") })} aria-invalid={!!erros.variacoes && paraCentavos(v.preco) === null} /></td>
+                  <td className="px-3 py-2"><Input aria-label={`Preço promocional da variação ${v.nome || i + 1} (R$)`} title="Opcional. Vazio = sem promoção" className="font-mono" inputMode="decimal" placeholder="—" value={v.promo ?? ""} onChange={(e) => alterarVariacao(v.id, { promo: e.target.value.replace(/[^\d,.]/g, "") })} /></td>
                   <td className="px-3 py-2">{(() => {
-                    const c = resumoCusto(v.preco, paraCentavos(valorCusto(v.id)) ?? undefined);
+                    const c = resumoCusto(v.promo?.trim() || v.preco, paraCentavos(valorCusto(v.id)) ?? undefined);
                     return <div title={c.detalhe}><Input aria-label={`Custo da variação ${i + 1} (R$)`} inputMode="decimal" placeholder="0,00" maxLength={16} value={valorCusto(v.id)} onChange={(e) => alterarCusto(v.id, e.target.value)} aria-invalid={!!erros.custo && custoInvalido(valorCusto(v.id))} className="font-mono" /><span className={cn("mt-1 block whitespace-nowrap text-[11px] leading-tight", c.prejuizo ? "text-perigo" : "text-suave")}>{c.curto}<span className="sr-only"> ({c.detalhe})</span></span></div>;
                   })()}</td>
                   {f.unidade_estoque === "ml" && <td className="px-3 py-2"><Input id={`v-volume-${i}`} aria-label={`Volume da variação ${i + 1} (ml)`} type="number" min={1} max={1000000} value={v.volume_unidade} onChange={(e) => alterarVariacao(v.id, { volume_unidade: Number(e.target.value) })} /></td>}

@@ -1,6 +1,6 @@
 import { chaveSemelhanca, ordenarProdutos, type OrdemProdutos } from "./ordenar-produtos";
 import type { Secao } from "./catalogo-secoes";
-import { produtoDisponivel, type Produto } from "./tipos";
+import { emPromocao, produtoDisponivel, type Produto } from "./tipos";
 
 /** Um item do catálogo: produto simples/kit, ou uma família com as variações. */
 export interface ItemCatalogo {
@@ -10,6 +10,8 @@ export interface ItemCatalogo {
   foto: string | null;
   /** Menor preço (das variações disponíveis, se houver). */
   preco: number;
+  /** Em promoção: o preço normal (riscado no catálogo). */
+  precoDe?: number | null;
   disponivel: boolean;
   atributo: string | null;
   variacoes: { id: string; nome: string; preco: number; disponivel: boolean }[];
@@ -67,7 +69,7 @@ function itensSeparados(produtos: Produto[]): ItemCatalogo[] {
       ? `${p.familia_nome} · ${p.variacao_nome || p.nome}` : p.nome;
     return {
       chave: p.id, nome, descricao: p.descricao, foto: p.foto_url ?? (p.familia_id ? fotoDaFamilia.get(p.familia_id) ?? null : null),
-      preco: p.preco, disponivel: produtoDisponivel(p), atributo: null, variacoes: [], produtos: [p],
+      preco: p.preco, precoDe: emPromocao(p) ? p.preco_de : null, disponivel: produtoDisponivel(p), atributo: null, variacoes: [], produtos: [p],
     };
   });
 }
@@ -96,7 +98,7 @@ function itensDoGrupo(produtos: Produto[]): ItemCatalogo[] {
       continue;
     }
     itens.push({
-      chave: p.id, nome: p.nome, descricao: p.descricao, foto: p.foto_url, preco: p.preco,
+      chave: p.id, nome: p.nome, descricao: p.descricao, foto: p.foto_url, preco: p.preco, precoDe: emPromocao(p) ? p.preco_de : null,
       disponivel: produtoDisponivel(p), atributo: null, variacoes: [], produtos: [p],
     });
   }

@@ -18,7 +18,7 @@ import { Campo, Input } from "@/components/ui/campos";
 import { CabecalhoPagina, Carregando, Cartao, LinhaInterruptor } from "../ui";
 
 const COLUNAS =
-  "id,categoria_id,nome,descricao,preco,foto_url,destaque,disponivel,ativo,visibilidade,consumo_proprio,ordem,controla_estoque,estoque,eh_kit,unidade_estoque,volume_unidade,unidades_pacote,vende_pacote,preco_pendente,familia_id,familia_nome,variacao_atributo,variacao_nome,marca";
+  "id,categoria_id,nome,descricao,preco,preco_de,foto_url,destaque,disponivel,ativo,visibilidade,consumo_proprio,ordem,controla_estoque,estoque,eh_kit,unidade_estoque,volume_unidade,unidades_pacote,vende_pacote,preco_pendente,familia_id,familia_nome,variacao_atributo,variacao_nome,marca";
 const LOGO_PADRAO = "/marca/logo-selo-preto.svg";
 
 const semInscricao = () => () => {};
@@ -520,7 +520,11 @@ function CartaoItem({ item, tema, mostrarPrecos, mostrarFotos, mostrarDescricao 
         ))}
       </div>
       {mostrarPrecos && (iguais || !item.variacoes.length) && (
-        <p className={cn("[print-color-adjust:exact]", mostrarFotos ? "mt-1" : "whitespace-nowrap")} style={estiloTexto(tema.preco)}>{formatarPreco(item.preco)}</p>
+        <p className={cn("[print-color-adjust:exact]", mostrarFotos ? "mt-1" : "whitespace-nowrap")} style={estiloTexto(tema.preco)}>
+          {item.precoDe && <><s className="mr-1.5 text-[0.75em] font-normal opacity-60"><span className="sr-only">De </span>{formatarPreco(item.precoDe)}</s><span className="sr-only">por </span></>}
+          {formatarPreco(item.preco)}
+          {item.precoDe && <span className="ml-1.5 rounded px-1 align-middle text-[0.6em] font-bold uppercase [print-color-adjust:exact]" style={{ backgroundColor: "#ff6b6b", color: "#0b0b0b" }}>Promo</span>}
+        </p>
       )}
       {!item.disponivel && <p className="text-[11px] font-semibold uppercase opacity-60" style={{ fontFamily: familiaCss(tema.descricao.fonte), color: tema.descricao.cor }}>Esgotado</p>}
     </article>

@@ -41,6 +41,8 @@ export interface Configuracoes {
   pix_online?: boolean;
   /** Ordem dos produtos em cada categoria do site (ver ordenar-produtos). */
   ordem_produtos?: OrdemProdutos;
+  /** No site, os produtos em promoção vêm primeiro em cada categoria. */
+  promocoes_primeiro?: boolean;
   tempo_entrega: string;
   banner_titulo: string;
   banner_texto: string;
@@ -95,7 +97,9 @@ export interface Produto {
   categoria_id: string | null;
   nome: string;
   descricao: string;
-  preco: number; // centavos
+  preco: number; // centavos (o que é cobrado; em promoção, o promocional)
+  /** Em promoção: o preço normal ("de R$ X por R$ Y"). */
+  preco_de?: number | null;
   foto_url: string | null;
   destaque: boolean;
   disponivel: boolean;
@@ -127,6 +131,16 @@ export interface Produto {
   /** O que vem no kit, com foto (vitrine; vem de composicao_vitrine) */
   composicao?: ItemComposicao[];
 
+}
+
+/** Está em promoção? (preço normal guardado e maior que o cobrado) */
+export function emPromocao(p: Pick<Produto, "preco" | "preco_de">): boolean {
+  return p.preco_de != null && p.preco_de > p.preco;
+}
+
+/** Desconto da promoção em % (arredondado), ex.: 20 */
+export function descontoPromocao(p: Pick<Produto, "preco" | "preco_de">): number {
+  return emPromocao(p) ? Math.round((1 - p.preco / p.preco_de!) * 100) : 0;
 }
 
 /** Pode ser vendido agora? (marcado como disponível e com estoque, se controla) */

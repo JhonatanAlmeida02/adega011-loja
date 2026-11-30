@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { Plus } from "lucide-react";
 import { toast } from "sonner";
 import { chaveDe, useCarrinho } from "@/lib/carrinho";
-import { produtoDisponivel, controlaSaldo, saldoVendavel, type Produto } from "@/lib/tipos";
+import { controlaSaldo, descontoPromocao, emPromocao, produtoDisponivel, saldoVendavel, type Produto } from "@/lib/tipos";
 import { formatarPreco } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
@@ -101,6 +101,7 @@ function Conteudo({ produto, categoria, onFechar }: { produto: Produto; categori
           {categoria && (
             <span className="rotulo rounded-full border border-borda px-2.5 py-1 text-[0.68rem] text-suave">{categoria}</span>
           )}
+          {emPromocao(produto) && <SeloProduto tipo="promocao" texto={`Promoção −${descontoPromocao(produto)}%`} />}
           {produto.destaque && <SeloProduto tipo="destaque" />}
           {!disponivel && <SeloProduto tipo="esgotado" />}
           {disponivel && ultimas && <SeloProduto tipo="ultimas" texto={ultimas} />}
@@ -109,7 +110,10 @@ function Conteudo({ produto, categoria, onFechar }: { produto: Produto; categori
         <SheetDescription className="text-sm leading-relaxed text-suave">
           {produto.descricao || "Sem descrição."}
         </SheetDescription>
-        <p className="preco text-xl">{formatarPreco(produto.preco)}</p>
+        <p className="preco text-xl">
+          {emPromocao(produto) && <><s className="mr-2 text-sm font-normal text-suave"><span className="sr-only">De </span>{formatarPreco(produto.preco_de!)}</s><span className="sr-only">por </span></>}
+          {formatarPreco(produto.preco)}
+        </p>
         {produto.composicao && <ComposicaoKit itens={produto.composicao} idBase={`det-${produto.id}`} />}
         {temOpcoes && disponivel && (
           <div className="pt-2">

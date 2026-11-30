@@ -680,6 +680,13 @@ test("subcategorias: criar dentro de outra, usar no produto, filtrar e ver na lo
   // A principal agora mostra que tem subcategoria e não pode virar sub
   await expect(page.getByRole("listitem").filter({ hasText: principal }).filter({ hasNotText: sub }).getByText("1 subcategoria")).toBeVisible();
   await expect(page.getByLabel(`${principal} fica dentro de`)).toHaveCount(0);
+  // Sanfona: recolhe e expande as subcategorias
+  const sanfona = page.getByRole("button", { name: `Recolher subcategorias de ${principal}` });
+  await expect(sanfona).toHaveAttribute("aria-expanded", "true");
+  await sanfona.click();
+  await expect(page.getByLabel(`${sub} fica dentro de`)).toHaveCount(0);
+  await page.getByRole("button", { name: `Expandir subcategorias de ${principal}` }).click();
+  await expect(page.getByLabel(`${sub} fica dentro de`)).toBeVisible();
 
   // Produto na subcategoria: o select mostra "Principal › Sub"
   await page.goto("/admin/produtos/novo");
@@ -1496,6 +1503,86 @@ test("só no PDV some do site e do catálogo e continua no PDV; site ordena por 
 
   // Limpeza
   for (const nome of [soPdv, `Ordem ${sufixo} X barato`, `Ordem ${sufixo} Y`, `Ordem ${sufixo} X caro`]) {
+    await page.goto("/admin/produtos");
+    await abrirAcoes(page, nome);
+    await page.getByRole("button", { name: "Excluir produto" }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Excluir" }).click();
+    await expect(page.getByText("Produto excluído")).toBeVisible();
+  }
+});
+
+test("promoção: preço promocional no cadastro, selo e preço riscado na loja, promoções em primeiro e tirar da promoção", async ({ page, browser }) => {
+  const sufixo = Date.now().toString(36).toUpperCase();
+  await entrar(page);
+  const form = page.locator('[data-testid="cadastro-produto"]:visible');
+  const criar = async (nome: string, preco: string, promo?: string) => {
+    await page.goto("/admin/produtos");
+    await page.getByRole("button", { name: "Novo produto" }).first().click();
+    await form.getByLabel("Nome", { exact: true }).fill(nome);
+    await form.getByLabel("Preço (R$)").fill(preco);
+    if (promo) await form.getByLabel("Preço promocional (R$)").fill(promo);
+    await form.getByRole("button", { name: "Salvar produto" }).click();
+    await expect(page.getByText("Produto criado")).toBeVisible();
+  };
+  const normal = `Promo ${sufixo} A normal`;
+  const promo = `Promo ${sufixo} B oferta`;
+  await criar(normal, "9,00");
+  // Promocional maior que o normal é recusado
+  await page.goto("/admin/produtos");
+  await page.getByRole("button", { name: "Novo produto" }).first().click();
+  await form.getByLabel("Nome", { exact: true }).fill(promo);
+  await form.getByLabel("Preço (R$)").fill("10,00");
+  await form.getByLabel("Preço promocional (R$)").fill("12,00");
+  await form.getByRole("button", { name: "Salvar produto" }).click();
+  await expect(form.getByText("O preço promocional precisa ser menor que o preço normal.")).toBeVisible();
+  await form.getByLabel("Preço promocional (R$)").fill("8,00");
+  await form.getByRole("button", { name: "Salvar produto" }).click();
+  await expect(page.getByText("Produto criado")).toBeVisible();
+  await expect(page.getByRole("row").filter({ hasText: promo })).toContainText("Promoção −20%");
+
+  // Na edição: preço normal e promocional voltam nos campos
+  await editarProduto(page, promo);
+  await expect(form.getByLabel("Preço (R$)")).toHaveValue("10,00");
+  await expect(form.getByLabel("Preço promocional (R$)")).toHaveValue("8,00");
+
+  // Loja: selo, "de R$ 10,00 por R$ 8,00"; promoções em primeiro (liga e desliga)
+  const loja = await (await browser.newContext()).newPage();
+  await abrirLoja(loja);
+  const ordem = () => loja.getByRole("button", { name: /^Ver detalhes de Promo / }).evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")!.replace("Ver detalhes de ", "")));
+  await loja.getByLabel("Buscar produto").fill(sufixo);
+  const cartao = loja.getByRole("article", { name: promo });
+  await expect(cartao).toContainText("Promoção −20%");
+  await expect(cartao.locator("s")).toContainText("R$ 10,00");
+  await expect(cartao).toContainText("R$ 8,00");
+  await expect.poll(ordem).toEqual([normal, promo]);
+
+  await page.goto("/admin/loja");
+  await page.getByRole("switch", { name: "Promoções em primeiro" }).click();
+  await expect(page.getByText("Promoções no topo do site")).toBeVisible();
+  await expect(async () => {
+    await loja.reload();
+    await loja.getByLabel("Buscar produto").fill(sufixo);
+    await expect(loja.getByRole("article", { name: promo })).toBeVisible();
+    expect(await ordem()).toEqual([promo, normal]);
+  }).toPass({ timeout: 20_000 });
+  await page.getByRole("switch", { name: "Promoções em primeiro" }).click();
+  await expect(page.getByText("Promoções na ordem normal")).toBeVisible();
+
+  // Tirar da promoção pelo menu: volta ao preço normal
+  await page.goto("/admin/produtos");
+  await abrirAcoes(page, promo);
+  await page.getByRole("menuitem", { name: "Tirar da promoção" }).click();
+  await expect(page.getByText("Promoção encerrada: voltou ao preço normal")).toBeVisible();
+  await expect(page.getByRole("row").filter({ hasText: promo })).not.toContainText("Promoção");
+  await expect(page.getByRole("row").filter({ hasText: promo })).toContainText("R$ 10,00");
+  await expect(async () => {
+    await loja.reload();
+    await loja.getByLabel("Buscar produto").fill(sufixo);
+    await expect(loja.getByRole("article", { name: promo })).not.toContainText("Promoção");
+  }).toPass({ timeout: 20_000 });
+  await loja.context().close();
+
+  for (const nome of [normal, promo]) {
     await page.goto("/admin/produtos");
     await abrirAcoes(page, nome);
     await page.getByRole("button", { name: "Excluir produto" }).click();
