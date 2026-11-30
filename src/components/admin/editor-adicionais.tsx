@@ -30,7 +30,7 @@ export function EditorAdicionais({ produtoId }: { produtoId: string }) {
       else setBases((data ?? []) as Produto[]);
     });
     sb.from("grupos_opcoes")
-      .select("id,produto_id,nome,minimo,maximo,ordem,opcoes(id,grupo_id,nome,preco,disponivel,ordem,componente_id,quantidade_consumo)")
+      .select("id,produto_id,nome,minimo,maximo,repetir,ordem,opcoes(id,grupo_id,nome,preco,disponivel,ordem,componente_id,quantidade_consumo)")
       .eq("produto_id", produtoId)
       .order("ordem")
       .then(({ data, error }) => {
@@ -88,7 +88,8 @@ function Grupo({ grupo, bases, onMudou }: { grupo: GrupoOpcoes; bases: Produto[]
 
   const aplicarRegras = (obrig: boolean, max: string) => {
     const m = Math.max(1, Math.min(20, Number(max) || 1));
-    void salvarGrupo({ minimo: obrig ? 1 : 0, maximo: m }, null);
+    // Obrigatório mantém o mínimo atual (ex.: "escolha 4"), só limitado pelo máximo
+    void salvarGrupo({ minimo: obrig ? Math.min(Math.max(grupo.minimo, 1), m) : 0, maximo: m }, null);
   };
 
   const adicionarOpcao = async () => {
@@ -163,6 +164,16 @@ function Grupo({ grupo, bases, onMudou }: { grupo: GrupoOpcoes; bases: Produto[]
             aria-label={`Máximo de escolhas em ${grupo.nome}`}
           />
         </label>
+        {grupo.maximo > 1 && (
+          <label className="flex items-center gap-2">
+            <Interruptor
+              checked={grupo.repetir !== false}
+              onCheckedChange={(v) => void salvarGrupo({ repetir: v }, v ? "Pode repetir a mesma opção" : "Cada opção só uma vez")}
+              label={`Pode repetir a mesma opção em ${grupo.nome}`}
+            />
+            Pode repetir a mesma opção (ex.: 4× coco)
+          </label>
+        )}
       </div>
 
       <ul className="mt-2 space-y-1">

@@ -10,7 +10,7 @@ import { useConfiguracoes } from "@/lib/admin/config";
 import { ordenarGrupos } from "@/lib/loja-ordenacao";
 import { supabaseNavegador } from "@/lib/supabase/navegador";
 import { idsDaCategoria, ordenarArvore, rotuloCategoria } from "@/lib/categorias";
-import { NOMES_ORIGEM, produtoDisponivel, controlaSaldo, saldoVendavel, aplicarSaldos, type Categoria, type FormaPagamento, type Opcao, type Produto } from "@/lib/tipos";
+import { aplicarSaldos, controlaSaldo, NOMES_ORIGEM, produtoDisponivel, resumoOpcoes, saldoVendavel, type Categoria, type FormaPagamento, type Opcao, type Produto } from "@/lib/tipos";
 import { calcularTarifa, formatarPercentual, maquininhaInicial, tarifaDaVenda, taxaDoCartao, type TarifasPagamento, type TipoCartao } from "@/lib/tarifas";
 import { centavosParaCampo, cn, formatarPreco, paraCentavos } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -70,7 +70,7 @@ export function PaginaPdv() {
         .from("produtos")
         .select(
           "id,categoria_id,nome,descricao,preco,preco_de,foto_url,destaque,disponivel,ativo,ordem,controla_estoque,estoque,eh_kit,unidade_estoque,volume_unidade,unidades_pacote,vende_pacote,preco_pendente,familia_id,familia_nome,variacao_atributo,variacao_nome," +
-            "grupos:grupos_opcoes(id,produto_id,nome,minimo,maximo,ordem,opcoes(id,grupo_id,nome,preco,disponivel,ordem))",
+            "grupos:grupos_opcoes(id,produto_id,nome,minimo,maximo,repetir,ordem,opcoes(id,grupo_id,nome,preco,disponivel,ordem))",
         )
         .eq("ativo", true)
         .order("ordem"),
@@ -620,7 +620,7 @@ function PainelVenda({
         <div aria-hidden className="hidden shrink-0 items-center gap-3 border-b border-borda px-4 py-2 text-[11px] text-suave lg:flex"><span className="flex-1">Produto</span><span className="w-[100px] text-center">Quantidade</span><span className="w-20 text-right">Total</span></div>
         <ul className="min-h-0 flex-1 divide-y divide-borda px-4 lg:overflow-y-auto">
           {itens.map((i) => <li key={i.chave} className="flex min-h-14 items-center gap-3 py-2.5">
-            <div className="min-w-0 flex-1"><p className="text-sm font-medium leading-snug">{i.produto.nome}</p>{i.opcoes.length > 0 && <p className="mt-0.5 text-xs text-suave">+ {i.opcoes.map((o) => o.nome).join(", ")}</p>}<p className="mt-0.5 font-mono text-[11px] text-suave">{formatarPreco(unitario(i))} / {i.produto.vende_pacote ? "pct" : "un"}</p></div>
+            <div className="min-w-0 flex-1"><p className="text-sm font-medium leading-snug">{i.produto.nome}</p>{i.opcoes.length > 0 && <p className="mt-0.5 text-xs text-suave">+ {resumoOpcoes(i.opcoes.map((o) => o.nome))}</p>}<p className="mt-0.5 font-mono text-[11px] text-suave">{formatarPreco(unitario(i))} / {i.produto.vende_pacote ? "pct" : "un"}</p></div>
             <div className="flex w-[100px] shrink-0 items-center justify-center">
               <Button variant="fantasma" size="icone-sm" className="size-8 rounded-md text-suave" onClick={() => onAlterar(i.chave, -1)} aria-label={`Menos ${i.produto.nome}`}>{i.quantidade === 1 ? <Trash2 /> : <Minus />}</Button>
               <span className="w-8 text-center font-mono text-sm">{i.quantidade}</span>

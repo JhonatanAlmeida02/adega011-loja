@@ -21,7 +21,7 @@ import {
 } from "@/lib/pedido";
 import { atualizarVitrineAposPedido } from "@/app/admin/acoes";
 import { abrirWhatsApp, cotarFrete, registrarPedido } from "@/lib/registrar-pedido";
-import { controlaSaldo, saldoVendavel, NOMES_PAGAMENTO, type DadosLoja, type FormaPagamento } from "@/lib/tipos";
+import { controlaSaldo, NOMES_PAGAMENTO, resumoOpcoes, saldoVendavel, type DadosLoja, type FormaPagamento } from "@/lib/tipos";
 import { cn, formatarPreco, mascararTelefone } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Campo, Input, Select, Textarea } from "@/components/ui/campos";
@@ -246,7 +246,7 @@ function EtapaItens({
                 <div className="min-w-0 flex-1">
                   <p className="font-bold leading-snug">{l.produto.nome}</p>
                   {l.opcoes.length > 0 && (
-                    <p className="text-sm text-suave">+ {l.opcoes.map((o) => o.nome).join(", ")}</p>
+                    <p className="text-sm text-suave">+ {resumoOpcoes(l.opcoes.map((o) => o.nome))}</p>
                   )}
                   {l.indisponivel ? (
                     <div className="mt-1 flex items-center gap-2">

@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { revalidarLoja } from "@/app/admin/acoes";
 import { usePapel } from "@/lib/admin/sessao";
 import { supabaseNavegador } from "@/lib/supabase/navegador";
-import { NOMES_ORIGEM, NOMES_PAGAMENTO, NOMES_STATUS, type Pedido, type StatusPedido } from "@/lib/tipos";
+import { NOMES_ORIGEM, NOMES_PAGAMENTO, NOMES_STATUS, resumoOpcoes, type Pedido, type StatusPedido } from "@/lib/tipos";
 import { apenasDigitos, cn, formatarPreco, mascararTelefone } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { IconeWhatsApp } from "@/components/marca/icones";
@@ -246,7 +246,7 @@ function CartaoPedido({ pedido: p, onStatus, onAtualizar }: { pedido: Pedido; on
             <span>
               <span className="font-mono font-bold text-rosa-texto">{it.quantidade}x</span> {it.nome}
               {it.opcoes && it.opcoes.length > 0 && (
-                <span className="block pl-7 text-suave">+ {it.opcoes.map((o) => o.nome).join(", ")}</span>
+                <span className="block pl-7 text-suave">+ {resumoOpcoes(it.opcoes.map((o) => o.nome))}</span>
               )}
             </span>
             <span className="font-mono text-suave">{formatarPreco(it.preco * it.quantidade)}</span>
