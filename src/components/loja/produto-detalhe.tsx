@@ -95,6 +95,9 @@ function Conteudo({ produto, categoria, onFechar }: { produto: Produto; categori
       />}
       <div className="flex flex-col gap-3 px-5 pt-5 pb-6 sm:px-6">
         <div className="flex flex-wrap gap-2">
+          {produto.marca && (
+            <span className="rotulo rounded-full border border-rosa/40 px-2.5 py-1 text-[0.68rem] text-rosa-texto"><span className="sr-only">Marca: </span>{produto.marca}</span>
+          )}
           {categoria && (
             <span className="rotulo rounded-full border border-borda px-2.5 py-1 text-[0.68rem] text-suave">{categoria}</span>
           )}

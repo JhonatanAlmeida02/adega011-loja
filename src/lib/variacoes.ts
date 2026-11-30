@@ -26,5 +26,5 @@ export function agruparVariacoes(produtos: Produto[]): Produto[] {
 }
 
 export function textoBuscaProduto(p: Produto): string {
-  return `${p.nome} ${p.descricao} ${(p.variacoes ?? []).map((v) => v.nome).join(" ")}`;
+  return `${p.nome} ${p.marca ?? ""} ${p.descricao} ${(p.variacoes ?? []).map((v) => v.nome).join(" ")}`;
 }

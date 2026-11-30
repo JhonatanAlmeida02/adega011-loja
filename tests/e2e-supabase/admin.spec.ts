@@ -1369,6 +1369,55 @@ test("catálogo: ordenar os produtos pelo menor preço e por semelhança", async
   await page.context().close();
 });
 
+test("marca: cadastro cria a marca, lista filtra e busca, loja mostra e acha pela marca", async ({ page, browser }) => {
+  const sufixo = Date.now().toString(36);
+  const marca = `Marca E2E ${sufixo}`;
+  const nome = `Produto marca ${sufixo}`;
+  await entrar(page);
+  await page.goto("/admin/produtos");
+  await page.getByRole("button", { name: "Novo produto" }).first().click();
+  const form = page.locator('[data-testid="cadastro-produto"]:visible');
+  await form.getByLabel("Nome", { exact: true }).fill(nome);
+  await form.getByLabel("Preço (R$)").fill("12,00");
+  await form.getByLabel("Marca").fill(`  ${marca}  `);
+  await form.getByRole("button", { name: "Salvar produto" }).click();
+  await expect(page.getByText("Produto criado")).toBeVisible();
+
+  // Lista: a marca aparece na linha, o filtro e a busca acham
+  const linha = page.getByRole("row").filter({ hasText: nome });
+  await expect(linha).toContainText(marca);
+  await page.getByLabel("Filtrar por marca").selectOption(marca);
+  await expect(page.getByRole("row").filter({ hasText: "Produto marca" })).toHaveCount(1);
+  await page.getByLabel("Filtrar por marca").selectOption("todas");
+  await page.getByLabel("Buscar produto").fill(marca.toLowerCase());
+  await expect(linha).toBeVisible();
+  await page.getByLabel("Buscar produto").fill("");
+
+  // Na edição, a marca vem preenchida e está na lista de sugestões
+  await editarProduto(page, nome);
+  await expect(form.getByLabel("Marca")).toHaveValue(marca);
+  await expect(form.locator(`datalist#p-marcas option[value="${marca}"]`)).toHaveCount(1);
+
+  // Loja: a busca acha pela marca e o detalhe mostra a marca
+  const loja = await (await browser.newContext()).newPage();
+  await abrirLoja(loja);
+  await loja.getByLabel("Buscar produto").fill(marca);
+  await loja.getByRole("button", { name: `Ver detalhes de ${nome}` }).click();
+  await expect(loja.getByRole("dialog")).toContainText(marca);
+  await loja.context().close();
+
+  // Tirar a marca: some do filtro (marca sem produto é apagada)
+  await form.getByLabel("Marca").fill("");
+  await form.getByRole("button", { name: "Salvar produto" }).click();
+  await expect(page.getByText("Produto atualizado")).toBeVisible();
+  await expect(page.getByLabel("Filtrar por marca").locator(`option[value="${marca}"]`)).toHaveCount(0);
+
+  await abrirAcoes(page, nome);
+  await page.getByRole("button", { name: "Excluir produto" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Excluir" }).click();
+  await expect(page.getByText("Produto excluído")).toBeVisible();
+});
+
 test("ordens de entrada: excluir pendente pela lista e cancelada por dentro; o XML pode ser importado de novo", async ({ page }) => {
   const nf = String(Date.now()).slice(-8);
   const chave = `352611123456780001995500100${nf}1234567`.slice(0, 44).padEnd(44, "0");

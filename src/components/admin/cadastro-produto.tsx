@@ -24,7 +24,7 @@ import { MiniaturaProduto } from "./miniatura-produto";
 import { VincularProdutoVariacao } from "./vincular-produto-variacao";
 
 type Rascunho = Omit<Produto, "preco"> & { preco: string };
-interface DadosCadastro { produto: Produto; categorias: Categoria[]; bases: Produto[]; componentes: ComponenteKit[]; variacoes: Produto[]; custos: Record<string, number>; codigos: Record<string, string>; codigoPai: string }
+interface DadosCadastro { produto: Produto; categorias: Categoria[]; bases: Produto[]; componentes: ComponenteKit[]; variacoes: Produto[]; custos: Record<string, number>; codigos: Record<string, string>; codigoPai: string; marcas: string[] }
 
 /** Custo cadastrado e margem sobre o preço digitado. */
 function resumoCusto(preco: string, custo: number | undefined): { valor: string; detalhe: string; curto: string; prejuizo: boolean } {
@@ -63,9 +63,10 @@ export function CadastroProduto({ produtoId }: { produtoId?: string }) {
       sb.from("produtos").select("*").eq("eh_kit", false).eq("controla_estoque", true).order("nome"),
       produtoId ? sb.from("produtos").select("*").eq("id", produtoId).maybeSingle() : Promise.resolve({ data: null, error: null }),
       produtoId ? sb.from("kit_componentes").select("componente_id,quantidade").eq("kit_id", produtoId) : Promise.resolve({ data: [], error: null }),
-    ]).then(async ([categorias, bases, produto, componentes]) => {
+      sb.from("marcas").select("nome").order("nome"),
+    ]).then(async ([categorias, bases, produto, componentes, marcas]) => {
       if (!ativo) return;
-      const falha = categorias.error ?? bases.error ?? produto.error ?? componentes.error;
+      const falha = categorias.error ?? bases.error ?? produto.error ?? componentes.error ?? marcas.error;
       if (falha) return setErro(`Não foi possível carregar o cadastro: ${falha.message}`);
       if (produtoId && !produto.data) return setErro("Produto não encontrado.");
       const cats = (categorias.data ?? []) as Categoria[];
@@ -97,7 +98,7 @@ export function CadastroProduto({ produtoId }: { produtoId?: string }) {
           if (linha.codigo_pai && !codigoPai) codigoPai = linha.codigo_pai;
         }
       }
-      setDados({ variacoes, custos, codigos, codigoPai, produto: (produto.data as Produto | null) ?? novo, categorias: cats,
+      setDados({ variacoes, custos, codigos, codigoPai, marcas: ((marcas.data ?? []) as { nome: string }[]).map((m) => m.nome), produto: (produto.data as Produto | null) ?? novo, categorias: cats,
         bases: ((bases.data ?? []) as Produto[]).filter((p) => p.id !== produtoId),
         componentes: (componentes.data ?? []) as ComponenteKit[] });
     }).catch(() => { if (ativo) setErro("Sem conexão para carregar o cadastro. Tente novamente."); });
@@ -244,7 +245,8 @@ function Formulario({ dados, existente }: { dados: DadosCadastro; existente: boo
         foto_url: f.foto_url, destaque: f.destaque, disponivel: f.disponivel, ativo: modoVisibilidade(f) !== "oculto",
         visibilidade: modoVisibilidade(f), consumo_proprio: !!f.consumo_proprio,
         controla_estoque: f.controla_estoque, eh_kit: !!f.eh_kit,
-        unidade_estoque: f.unidade_estoque ?? "un", volume_unidade: f.volume_unidade ?? 1, unidades_pacote: f.unidades_pacote ?? 1, vende_pacote: !!f.vende_pacote, codigo: sku.trim() };
+        unidade_estoque: f.unidade_estoque ?? "un", volume_unidade: f.volume_unidade ?? 1, unidades_pacote: f.unidades_pacote ?? 1, vende_pacote: !!f.vende_pacote, codigo: sku.trim(),
+        marca: (f.marca ?? "").replace(/\s+/g, " ").trim() };
       const sb = supabaseNavegador();
       const { data, error } = await sb.rpc("salvar_cadastro_produto", {
         p_id: f.id, p_dados, p_componentes: f.eh_kit ? componentes : [],
@@ -319,6 +321,10 @@ function Formulario({ dados, existente }: { dados: DadosCadastro; existente: boo
               if (kit && !componentes.length) setComponentes([{ componente_id: "", quantidade: 1 }]);
             }}><option value="simples">Produto simples</option><option value="variacoes">Produto com variações</option><option value="kit">Kit / fardo / copão</option></Select></Campo>
             <Campo label="Categoria" htmlFor="p-cat"><Select id="p-cat" value={f.categoria_id ?? ""} onChange={(e) => { set("categoria_id", e.target.value || null); if (dados.categorias.some((c) => c.id === e.target.value && ["insumos", "consumo-proprio"].includes(c.slug))) marcarConsumo(true); }}><option value="">Sem categoria</option>{ordenarArvore(dados.categorias).map((c) => <option key={c.id} value={c.id}>{rotuloCategoria(c, dados.categorias)}</option>)}</Select></Campo>
+            <Campo label="Marca" htmlFor="p-marca" erro={erros.marca} ajuda={comVariacoes ? "Vale para todas as variações." : "Opcional. Escolha uma da lista ou digite uma nova."}>
+              <Input id="p-marca" list="p-marcas" value={f.marca ?? ""} onChange={(e) => set("marca", e.target.value)} maxLength={60} autoComplete="off" placeholder="Ex.: Baly" aria-invalid={!!erros.marca} />
+              <datalist id="p-marcas">{dados.marcas.map((m) => <option key={m} value={m} />)}</datalist>
+            </Campo>
             <Campo label={comVariacoes ? "SKU do produto" : "SKU (código)"} htmlFor="p-sku" erro={erros.sku} ajuda={comVariacoes ? "Código geral. Cada variação tem o seu SKU na aba Variações." : "Opcional. Código interno para achar o produto na busca."}><Input id="p-sku" value={sku} onChange={(e) => setSku(e.target.value)} maxLength={100} autoComplete="off" spellCheck={false} className="font-mono" aria-invalid={!!erros.sku} /></Campo>
             {!comVariacoes && <Campo label="Preço (R$)" htmlFor="p-preco" erro={erros.preco}><Input id="p-preco" inputMode="decimal" placeholder="0,00" value={f.preco} onChange={(e) => set("preco", e.target.value.replace(/[^\d,.]/g, ""))} aria-invalid={!!erros.preco} /></Campo>}
             {!comVariacoes && f.eh_kit && <CampoCustoKit preco={f.preco} custo={custoKit} onVerComposicao={() => setAba("composicao")} />}
