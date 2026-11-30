@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronRight, Copy, MoreHorizontal, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { ChevronRight, Copy, MoreHorizontal, Pencil, Plus, Search, Tag, Trash2 } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
 import { toast } from "sonner";
 import { agruparVariacoes, textoBuscaProduto } from "@/lib/variacoes";
@@ -13,7 +13,7 @@ import { removerImagem } from "@/lib/admin/imagens";
 import { clonarProduto, type PedidoClonagem } from "@/lib/admin/clonar-produto";
 import { supabaseNavegador } from "@/lib/supabase/navegador";
 import { idsDaCategoria, ordenarArvore, rotuloCategoria } from "@/lib/categorias";
-import { saldoVendavel, type Categoria, type Produto } from "@/lib/tipos";
+import { descontoPromocao, emPromocao, saldoVendavel, type Categoria, type Produto } from "@/lib/tipos";
 import { cn, formatarPreco } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/campos";
@@ -117,6 +117,12 @@ export function PaginaProdutos() {
 
   const atualizarLocal = (id: string, campos: Partial<Produto>) =>
     produtos.setDados((lista) => lista.map((p) => (p.id === id ? { ...p, ...campos } : p)));
+
+  const encerrarPromocao = async (itens: Produto[]) => {
+    const ids = itens.map((v) => v.id);
+    const ok = await salvar(supabaseNavegador().rpc("encerrar_promocao", { p_ids: ids }), "Promoção encerrada: voltou ao preço normal");
+    if (ok) produtos.setDados((lista) => lista.map((x) => (ids.includes(x.id) && x.preco_de ? { ...x, preco: x.preco_de, preco_de: null } : x)));
+  };
 
   const definirVisibilidade = async (p: Produto, visibilidade: Visibilidade) => {
     const campos = { visibilidade, ativo: visibilidade !== "oculto" };
@@ -256,6 +262,7 @@ export function PaginaProdutos() {
                       </button>
                       <span className="ml-2 inline-flex flex-wrap gap-x-2 text-[.7rem] text-suave">
                         {p.marca && <span className="font-medium text-texto/70">{p.marca}</span>}
+                        {membros.some(emPromocao) && <span className="font-bold text-perigo">{p.variacoes ? "Promoção" : `Promoção −${descontoPromocao(p)}%`}</span>}
                         {p.eh_kit && <span className="text-rosa-texto">Kit</span>}
                         {p.preco_pendente && <span className="text-amarelo-texto">Preço pendente</span>}
                         {membros.every((v) => modoVisibilidade(v) === "pdv") ? <span className="text-rosa-texto">Só no PDV</span> : !membros.some(visivel) && <span>Oculto</span>}
@@ -278,6 +285,7 @@ export function PaginaProdutos() {
                         <DropdownMenu.Trigger asChild><Button variant="fantasma" size="icone-sm" aria-label={`Ações de ${p.nome}`}><MoreHorizontal /></Button></DropdownMenu.Trigger>
                         <DropdownMenu.Portal><DropdownMenu.Content sideOffset={4} align="end" className="z-50 min-w-48 rounded-lg border border-borda bg-superficie p-1 text-sm shadow-xl">
                           <DropdownMenu.Item onSelect={() => router.push(`/admin/produtos/${membros[0].id}`)} className="menu-produto-item"><Pencil className="size-4" />Editar produto</DropdownMenu.Item>
+                          {membros.some(emPromocao) && <DropdownMenu.Item onSelect={() => void encerrarPromocao(membros.filter(emPromocao))} className="menu-produto-item"><Tag className="size-4" />Tirar da promoção</DropdownMenu.Item>}
                           <DropdownMenu.Item disabled={clonando} onSelect={() => void clonar(membros[0].id)} className="menu-produto-item data-[disabled]:opacity-50"><Copy className="size-4" />{clonando ? "Clonando…" : "Clonar produto"}</DropdownMenu.Item>
                           {p.variacoes && <DropdownMenu.Sub>
                             <DropdownMenu.SubTrigger disabled={clonando} className="menu-produto-item data-[disabled]:opacity-50">Clonar uma variação<ChevronRight className="ml-auto size-4" /></DropdownMenu.SubTrigger>

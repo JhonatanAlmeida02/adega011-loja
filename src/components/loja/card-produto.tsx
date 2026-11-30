@@ -2,20 +2,21 @@
 
 import { Plus, SlidersHorizontal } from "lucide-react";
 import { chaveDe, quantidadeDoProduto, useCarrinho } from "@/lib/carrinho";
-import { produtoDisponivel, controlaSaldo, saldoVendavel, type Produto } from "@/lib/tipos";
+import { controlaSaldo, descontoPromocao, emPromocao, produtoDisponivel, saldoVendavel, type Produto } from "@/lib/tipos";
 import { cn, formatarPreco } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { FotoProduto } from "./foto-produto";
 import { MiniaturasKit } from "./composicao-kit";
 import { SeletorQuantidade } from "./seletor-quantidade";
 
-export function SeloProduto({ tipo, texto }: { tipo: "destaque" | "esgotado" | "ultimas"; texto?: string }) {
+export function SeloProduto({ tipo, texto }: { tipo: "destaque" | "esgotado" | "ultimas" | "promocao"; texto?: string }) {
   const estilos = {
+    promocao: "bg-perigo-vivo text-preto",
     destaque: "bg-amarelo text-preto",
     esgotado: "bg-branco text-preto",
     ultimas: "bg-rosa text-preto",
   } as const;
-  const rotulos = { destaque: "★ Destaque", esgotado: "Esgotado", ultimas: texto ?? "Últimas unidades" } as const;
+  const rotulos = { promocao: texto ?? "Promoção", destaque: "★ Destaque", esgotado: "Esgotado", ultimas: texto ?? "Últimas unidades" } as const;
   return (
     <span className={cn("rotulo inline-flex items-center rounded-full px-2.5 py-1 text-[0.68rem] font-bold", estilos[tipo])}>
       {rotulos[tipo]}
@@ -39,6 +40,8 @@ export function CardProduto({
   carregarJa?: boolean;
 }) {
   const temVariacoes = !!produto.variacoes?.length;
+  const promo = temVariacoes ? produto.variacoes!.some(emPromocao) : emPromocao(produto);
+  const desconto = temVariacoes ? 0 : descontoPromocao(produto);
   const temOpcoes = temVariacoes || (produto.grupos?.length ?? 0) > 0;
   const chave = chaveDe(produto.id);
   const noCarrinho = useCarrinho((s) => (produto.variacoes ?? [produto]).reduce((q, v) => q + quantidadeDoProduto(s.itens, v.id), 0));
@@ -72,6 +75,7 @@ export function CardProduto({
           className="aspect-[6/5] w-full"
         />
         <div className="absolute left-2.5 top-2.5 flex flex-col items-start gap-1.5">
+          {promo && <SeloProduto tipo="promocao" texto={desconto ? `Promoção −${desconto}%` : "Promoção"} />}
           {produto.destaque && <SeloProduto tipo="destaque" />}
           {esgotado && <SeloProduto tipo="esgotado" />}
           {!esgotado && ultimas && <SeloProduto tipo="ultimas" texto={ultimas} />}
@@ -93,6 +97,8 @@ export function CardProduto({
         <div className="mt-auto pt-2">
           <p className="preco mb-2 text-base">
             {temOpcoes && <span className="mr-1 text-xs font-normal text-suave">a partir de</span>}
+            {!temVariacoes && emPromocao(produto) && <s className="mr-1.5 text-xs font-normal text-suave"><span className="sr-only">De </span>{formatarPreco(produto.preco_de!)}</s>}
+            {!temVariacoes && emPromocao(produto) && <span className="sr-only">por </span>}
             {formatarPreco(produto.preco)}
           </p>
           {esgotado ? (

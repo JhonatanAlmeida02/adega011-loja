@@ -264,6 +264,14 @@ function OrdemProdutosSite({ config, gravar }: Props) {
           {OPCOES_ORDEM_PRODUTOS.map((o) => <option key={o.valor} value={o.valor}>{o.valor === "loja" ? "Padrão (como está hoje)" : o.rotulo}</option>)}
         </Select>
       </Campo>
+      <div className="mt-3 flex min-h-12 items-center justify-between gap-4 border-t border-borda pt-3">
+        <label htmlFor="loja-promo-topo" className="cursor-pointer">
+          <span className="block font-bold">Promoções em primeiro</span>
+          <span className="block text-sm text-suave">Os produtos em promoção aparecem no topo de cada categoria do site</span>
+        </label>
+        <Interruptor id="loja-promo-topo" checked={!!config.promocoes_primeiro} label="Promoções em primeiro"
+          onCheckedChange={(v) => void gravar({ promocoes_primeiro: v }, v ? "Promoções no topo do site" : "Promoções na ordem normal")} />
+      </div>
     </Cartao>
   );
 }
