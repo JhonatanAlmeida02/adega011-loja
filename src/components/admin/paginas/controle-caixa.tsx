@@ -50,7 +50,7 @@ export function PaginaControleCaixa() {
     } finally { setCarregando(false); }
   }, [de, ate]);
 
-  useEffect(() => { void carregar(); }, [carregar]);
+  // A carga depende do filtro e sincroniza a tela com os dados remotos.\n  // eslint-disable-next-line react-hooks/set-state-in-effect\n  useEffect(() => { void carregar(); }, [carregar]);
 
   useEffect(() => {
     if (!selecionado) { setMovimentos([]); setPedidos([]); return; }
