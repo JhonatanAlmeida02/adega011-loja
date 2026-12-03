@@ -38,7 +38,7 @@ export function PaginaControleCaixa() {
     try {
       const inicio = new Date(de + "T00:00:00-03:00").toISOString();
       const fim = new Date(ate + "T23:59:59.999-03:00").toISOString();
-      const { data, error } = await supabaseNavegador().from("caixas").select("*")
+      const { data, error } = await supabaseNavegador().from("caixas").select("id,aberto_em,fechado_em,valor_inicial,valor_contado,resumo,observacoes")
         .gte("aberto_em", inicio).lte("aberto_em", fim).order("aberto_em", { ascending: false });
       if (error) throw error;
       const lista = (data ?? []) as Caixa[];
@@ -61,7 +61,7 @@ export function PaginaControleCaixa() {
         const db = supabaseNavegador();
         const [m, p] = await Promise.all([
           db.from("caixa_movimentos").select("*").eq("caixa_id", selecionado).order("criado_em", { ascending: true }),
-          db.from("pedidos").select("*").eq("caixa_id", selecionado).neq("status", "cancelado").order("criado_em", { ascending: true }),
+          db.from("pedidos").select("id,numero,criado_em,status,origem,pagamento,total,desconto,itens").eq("caixa_id", selecionado).neq("status", "cancelado").order("criado_em", { ascending: true }),
         ]);
         if (m.error) throw m.error;
         if (p.error) throw p.error;
