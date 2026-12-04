@@ -1680,6 +1680,55 @@ test("opções repetidas: 4× o mesmo gelo na loja e no PDV; opção sem estoque
   }
 });
 
+test("controle de caixa: o relatório carrega a sessão com vendas, conferência e fechamento", async ({ page }) => {
+  await entrar(page);
+  await page.goto("/admin/pdv");
+  // Começa com o caixa fechado e abre com R$ 20,00 de troco
+  const abrir = page.getByRole("button", { name: "Abrir caixa" });
+  await expect(abrir.or(page.getByLabel("Buscar produto no PDV"))).toBeVisible();
+  if (!(await abrir.isVisible())) {
+    await page.getByRole("button", { name: "Fechar caixa" }).click();
+    const f = page.getByRole("dialog", { name: "Fechar caixa" });
+    await f.getByLabel("Dinheiro contado na gaveta (R$)").fill("0");
+    await f.getByRole("button", { name: "Fechar caixa" }).click();
+    await expect(page.getByRole("dialog", { name: "Caixa fechado" })).toBeVisible();
+    await page.goto("/admin/pdv");
+  }
+  await page.getByLabel("Troco inicial (R$)").fill("20");
+  await abrir.click();
+  await expect(page.getByText("Caixa aberto. Boas vendas!")).toBeVisible();
+  // No celular o PDV só lista depois da busca
+  await page.getByLabel("Buscar produto no PDV").fill("IPA 473");
+  await page.getByRole("button", { name: "Vender IPA 473 ml" }).click();
+  const venda = page.getByRole("complementary");
+  await venda.getByRole("button", { name: "Ir para pagamento", exact: true }).click();
+  await venda.getByLabel("Recebido", { exact: true }).fill("20");
+  await venda.getByRole("button", { name: "Finalizar · R$ 14,90" }).click();
+  await page.getByRole("dialog", { name: /Venda #/ }).getByRole("button", { name: "Nova venda" }).click();
+
+  // Relatório: carrega (não fica em "Carregando…") e mostra a sessão aberta
+  await page.goto("/admin/relatorios/caixa");
+  await expect(page.getByRole("heading", { name: "Sessões de caixa" })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("heading", { name: "Resumo da sessão" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Em andamento/ }).first()).toHaveAttribute("aria-pressed", "true");
+  const conferencia = page.locator("div").filter({ has: page.getByRole("heading", { name: "Conferência do fechamento" }) }).last();
+  await expect(conferencia).toContainText(/Vendas em dinheiro\s*R\$\s*14,90/);
+  await expect(conferencia).toContainText(/Dinheiro esperado na gaveta\s*R\$\s*34,90/);
+  await expect(page.getByRole("table").filter({ hasText: "Produto" }).first()).toContainText("IPA 473 ml");
+
+  // Fecha o caixa com o valor certo: o relatório mostra fechado e sem diferença
+  await page.goto("/admin/pdv");
+  await page.getByRole("button", { name: "Fechar caixa" }).click();
+  const fechar = page.getByRole("dialog", { name: "Fechar caixa" });
+  await fechar.getByLabel("Dinheiro contado na gaveta (R$)").fill("34,90");
+  await fechar.getByRole("button", { name: "Fechar caixa" }).click();
+  await expect(page.getByRole("dialog", { name: "Caixa fechado" })).toBeVisible();
+  await page.goto("/admin/relatorios/caixa");
+  await expect(page.getByRole("heading", { name: "Resumo da sessão" })).toBeVisible({ timeout: 15_000 });
+  await expect(conferencia).toContainText(/Dinheiro contado no fechamento\s*R\$\s*34,90/);
+  await expect(conferencia).toContainText(/Sobra\s*R\$\s*0,00/);
+});
+
 test("ordens de entrada: excluir pendente pela lista e cancelada por dentro; o XML pode ser importado de novo", async ({ page }) => {
   const nf = String(Date.now()).slice(-8);
   const chave = `352611123456780001995500100${nf}1234567`.slice(0, 44).padEnd(44, "0");

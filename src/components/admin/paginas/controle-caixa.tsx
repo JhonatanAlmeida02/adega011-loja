@@ -50,10 +50,15 @@ export function PaginaControleCaixa() {
     } finally { setCarregando(false); }
   }, [de, ate]);
 
-  // A carga depende do filtro e sincroniza a tela com os dados remotos.\n  // eslint-disable-next-line react-hooks/set-state-in-effect\n  useEffect(() => { void carregar(); }, [carregar]);
+  // A carga depende do filtro e sincroniza a tela com os dados remotos.
+  // (Antes, "\n" literais deixavam este useEffect dentro do comentário e a tela
+  // ficava em "Carregando…" para sempre.)
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(() => { void carregar(); }, [carregar]);
 
   useEffect(() => {
-    if (!selecionado) { setMovimentos([]); setPedidos([]); return; }
+    // Sem sessão escolhida a tela mostra "Nenhum caixa no período"; nada a buscar
+    if (!selecionado) return;
     let ativo = true;
     const buscar = async () => {
       setDetalheCarregando(true); setErro("");
