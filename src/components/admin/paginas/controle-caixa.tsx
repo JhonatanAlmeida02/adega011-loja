@@ -38,15 +38,19 @@ export function PaginaControleCaixa() {
     try {
       const inicio = new Date(de + "T00:00:00-03:00").toISOString();
       const fim = new Date(ate + "T23:59:59.999-03:00").toISOString();
+      const sinal = AbortSignal.timeout(15000);
       const { data, error } = await supabaseNavegador().from("caixas").select("id,aberto_em,fechado_em,valor_inicial,valor_contado,resumo,observacoes")
-        .gte("aberto_em", inicio).lte("aberto_em", fim).order("aberto_em", { ascending: false });
+        .gte("aberto_em", inicio).lte("aberto_em", fim).order("aberto_em", { ascending: false })
+        .abortSignal(sinal);
       if (error) throw error;
       const lista = (data ?? []) as Caixa[];
       setCaixas(lista);
       setSelecionado((atual) => lista.some((c) => c.id === atual) ? atual : lista[0]?.id ?? "");
     } catch (e) {
       console.error("[controle-caixa] Falha ao carregar sessões:", e);
-      setErro("Não foi possível carregar o histórico de caixas. Verifique sua permissão e tente novamente.");
+      setErro(e instanceof DOMException && e.name === "TimeoutError"
+        ? "O banco não respondeu em 15 segundos. Confira sua conexão e tente novamente em Atualizar."
+        : "Não foi possível carregar o histórico de caixas. Verifique sua permissão e tente novamente.");
     } finally { setCarregando(false); }
   }, [de, ate]);
 
@@ -59,16 +63,19 @@ export function PaginaControleCaixa() {
       setDetalheCarregando(true); setErro("");
       try {
         const db = supabaseNavegador();
+        const sinal = AbortSignal.timeout(15000);
         const [m, p] = await Promise.all([
-          db.from("caixa_movimentos").select("*").eq("caixa_id", selecionado).order("criado_em", { ascending: true }),
-          db.from("pedidos").select("id,numero,criado_em,status,origem,pagamento,total,desconto,itens").eq("caixa_id", selecionado).neq("status", "cancelado").order("criado_em", { ascending: true }),
+          db.from("caixa_movimentos").select("*").eq("caixa_id", selecionado).order("criado_em", { ascending: true }).abortSignal(sinal),
+          db.from("pedidos").select("id,numero,criado_em,status,origem,pagamento,total,desconto,itens").eq("caixa_id", selecionado).neq("status", "cancelado").order("criado_em", { ascending: true }).abortSignal(sinal),
         ]);
         if (m.error) throw m.error;
         if (p.error) throw p.error;
         if (ativo) { setMovimentos((m.data ?? []) as Movimento[]); setPedidos((p.data ?? []) as Pedido[]); }
       } catch (e) {
         console.error("[controle-caixa] Falha ao carregar detalhes:", e);
-        if (ativo) setErro("Não foi possível carregar as vendas e movimentações desta sessão.");
+        if (ativo) setErro(e instanceof DOMException && e.name === "TimeoutError"
+          ? "O banco não respondeu em 15 segundos ao buscar as vendas e movimentações. Tente selecionar a sessão novamente."
+          : "Não foi possível carregar as vendas e movimentações desta sessão.");
       } finally { if (ativo) setDetalheCarregando(false); }
     };
     void buscar();
