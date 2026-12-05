@@ -278,7 +278,7 @@ language plpgsql
 stable
 security definer
 set search_path = ''
-as $
+as $$
 declare
   v_result jsonb;
   v_de timestamptz := (p_inicio::timestamp at time zone 'America/Sao_Paulo');
