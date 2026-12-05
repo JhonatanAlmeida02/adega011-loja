@@ -305,7 +305,7 @@ begin
 
   return jsonb_set(v_result, '{por_pagamento}', v_pagamentos, true);
 end;
-$;
+$$;
 
 revoke all on function public.relatorio_vendas(date, date) from public, anon;
 grant execute on function public.relatorio_vendas(date, date) to authenticated;
