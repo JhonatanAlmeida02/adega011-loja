@@ -511,7 +511,7 @@ function PainelVenda({
                 type="button"
                 role="radio"
                 aria-checked={pagamento === p.id}
-                onClick={() => setPagamento(p.id)}
+                onClick={() => { setPagamento(p.id); if (pagamento2 === p.id) setPagamento2(PAGAMENTOS.find((x) => x.id !== p.id)!.id); }}
                 className={cn(
                   "h-10 cursor-pointer rounded-lg border text-sm font-medium",
                   pagamento === p.id ? "border-rosa bg-rosa/10 text-rosa-texto" : "border-borda",
