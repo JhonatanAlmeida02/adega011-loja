@@ -146,7 +146,8 @@ begin
 
   select x ->> 'forma' into v_forma_1 from jsonb_array_elements(p_pagamentos) with ordinality t(x,n) where n=1;
   select x ->> 'forma' into v_forma_2 from jsonb_array_elements(p_pagamentos) with ordinality t(x,n) where n=2;
-  if v_forma_1 not in ('pix','cartao','dinheiro') or v_forma_2 not in ('pix','cartao','dinheiro')
+  if coalesce(v_forma_1,'') not in ('pix','cartao','dinheiro')
+     or coalesce(v_forma_2,'') not in ('pix','cartao','dinheiro')
      or v_forma_1 = v_forma_2 then
     raise exception 'Escolha duas formas de pagamento diferentes.';
   end if;
