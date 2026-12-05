@@ -137,7 +137,10 @@ declare
 begin
   perform privado.exigir_equipe();
   if v_caixa is null then raise exception 'Abra o caixa antes de vender.'; end if;
-  if jsonb_typeof(p_pagamentos) <> 'array' or jsonb_array_length(p_pagamentos) <> 2 then
+  if coalesce(jsonb_typeof(p_pagamentos), '') <> 'array' then
+    raise exception 'Informe exatamente duas formas de pagamento.';
+  end if;
+  if jsonb_array_length(p_pagamentos) <> 2 then
     raise exception 'Informe exatamente duas formas de pagamento.';
   end if;
 
@@ -264,5 +267,46 @@ $$;
 
 revoke all on function public.resumo_caixa(uuid) from public, anon;
 grant execute on function public.resumo_caixa(uuid) to authenticated;
+
+-- Mantém o relatório financeiro existente e corrige apenas a distribuição por forma.
+alter function public.relatorio_vendas(date, date) rename to relatorio_vendas_legado;
+
+create function public.relatorio_vendas(p_inicio date, p_fim date)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $
+declare
+  v_result jsonb;
+  v_de timestamptz := (p_inicio::timestamp at time zone 'America/Sao_Paulo');
+  v_ate timestamptz := ((p_fim + 1)::timestamp at time zone 'America/Sao_Paulo');
+  v_pagamentos jsonb;
+begin
+  perform privado.exigir_admin();
+  v_result := public.relatorio_vendas_legado(p_inicio, p_fim);
+
+  select coalesce(jsonb_agg(jsonb_build_object('chave', forma, 'pedidos', quantidade, 'total', total) order by total desc), '[]'::jsonb)
+    into v_pagamentos
+    from (
+      select x ->> 'forma' as forma,
+             count(distinct p.id) as quantidade,
+             sum((x ->> 'valor')::integer) as total
+        from public.pedidos p
+        cross join lateral jsonb_array_elements(
+          case when jsonb_typeof(p.pagamentos) = 'array' then p.pagamentos
+               else jsonb_build_array(jsonb_build_object('forma', p.pagamento, 'valor', p.total)) end
+        ) x
+       where p.criado_em >= v_de and p.criado_em < v_ate and p.status <> 'cancelado'
+       group by x ->> 'forma'
+    ) t;
+
+  return jsonb_set(v_result, '{por_pagamento}', v_pagamentos, true);
+end;
+$;
+
+revoke all on function public.relatorio_vendas(date, date) from public, anon;
+grant execute on function public.relatorio_vendas(date, date) to authenticated;
 
 notify pgrst, 'reload schema';
