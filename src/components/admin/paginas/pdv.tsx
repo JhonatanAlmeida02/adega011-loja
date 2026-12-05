@@ -397,6 +397,10 @@ function PainelVenda({
   const [modoDesconto, setModoDesconto] = useState<"valor" | "percentual">("valor");
   const [desconto, setDesconto] = useState("");
   const [pagamento, setPagamento] = useState<FormaPagamento>("dinheiro");
+  const [pagamentoCombinado, setPagamentoCombinado] = useState(false);
+  const [pagamento2, setPagamento2] = useState<FormaPagamento>("pix");
+  const [valorPagamento1, setValorPagamento1] = useState("");
+  const [valorPagamento2, setValorPagamento2] = useState("");
   const [recebido, setRecebido] = useState("");
   const [cliente, setCliente] = useState("");
   const [finalizando, setFinalizando] = useState(false);
@@ -430,37 +434,52 @@ function PainelVenda({
   })();
   const total = subtotal - valorDesconto;
   const valorRecebido = recebido.trim() ? paraCentavos(recebido) : null;
-  const troco = valorRecebido != null ? valorRecebido - total : null;
+  const parcela1 = pagamentoCombinado ? paraCentavos(valorPagamento1) : total;
+  const parcela2 = pagamentoCombinado ? paraCentavos(valorPagamento2) : 0;
+  const somaParcelas = (parcela1 ?? 0) + (parcela2 ?? 0);
+  const dinheiroNaVenda = (pagamento === "dinheiro" ? (pagamentoCombinado ? parcela1 ?? 0 : total) : 0) + (pagamentoCombinado && pagamento2 === "dinheiro" ? parcela2 ?? 0 : 0);
+  const troco = valorRecebido != null ? valorRecebido - dinheiroNaVenda : null;
   const { bp: tarifaBp, maquininha: maquininhaVenda } = tarifaDaVenda(tarifas, pagamento, maquininha, cartaoTipo);
   // Com maquininha cadastrada, o cartão precisa de débito ou crédito (a taxa muda)
-  const faltaTipoCartao = pagamento === "cartao" && !!maquininhaVenda && !cartaoTipo;
-  const tarifa = calcularTarifa(total, tarifaBp);
-  const recebidoInsuficiente = pagamento === "dinheiro" && valorRecebido != null && valorRecebido < total;
-
-  const recebidoInvalido = pagamento === "dinheiro" && recebido.trim() !== "" && valorRecebido === null;
+  const faltaTipoCartao = (pagamento === "cartao" || (pagamentoCombinado && pagamento2 === "cartao")) && !!maquininhaVenda && !cartaoTipo;
+  const tarifa = calcularTarifa(pagamentoCombinado && pagamento === "cartao" ? parcela1 ?? 0 : total, tarifaBp);
+  const rateioInvalido = pagamentoCombinado && (pagamento2 === pagamento || parcela1 == null || parcela2 == null || parcela1 <= 0 || parcela2 <= 0 || somaParcelas !== total);
+  const recebidoInsuficiente = dinheiroNaVenda > 0 && valorRecebido != null && valorRecebido < dinheiroNaVenda;
+  const recebidoInvalido = dinheiroNaVenda > 0 && recebido.trim() !== "" && valorRecebido === null;
 
   const finalizar = async () => {
-    if (!itens.length || recebidoInsuficiente || (pagamento === "dinheiro" && recebidoInvalido) || faltaTipoCartao || finalizando) return;
+    if (!itens.length || recebidoInsuficiente || (dinheiroNaVenda > 0 && recebidoInvalido) || rateioInvalido || faltaTipoCartao || finalizando) return;
     setFinalizando(true);
     try {
-    const { data, error } = await supabaseNavegador().rpc("registrar_venda_balcao", {
-      p_itens: itens.map((i) => ({ produto_id: i.produto.id, quantidade: i.quantidade, opcoes: i.opcoes.map((o) => o.id) })),
-      p_pagamento: pagamento,
-      p_desconto: valorDesconto,
-      p_valor_recebido: pagamento === "dinheiro" ? valorRecebido : null,
-      p_cliente_nome: cliente.trim() || null,
-      p_maquininha: pagamento === "cartao" ? maquininhaVenda?.id ?? null : null,
-      p_cartao_tipo: pagamento === "cartao" && maquininhaVenda ? cartaoTipo : null,
-    });
+    const itensRpc = itens.map((i) => ({ produto_id: i.produto.id, quantidade: i.quantidade, opcoes: i.opcoes.map((o) => o.id) }));
+    const { data, error } = pagamentoCombinado
+      ? await supabaseNavegador().rpc("registrar_venda_balcao_combinada", {
+          p_itens: itensRpc,
+          p_pagamentos: [{ forma: pagamento, valor: parcela1 }, { forma: pagamento2, valor: parcela2 }],
+          p_desconto: valorDesconto,
+          p_valor_recebido: dinheiroNaVenda > 0 ? valorRecebido : null,
+          p_cliente_nome: cliente.trim() || null,
+          p_maquininha: pagamento === "cartao" || pagamento2 === "cartao" ? maquininhaVenda?.id ?? null : null,
+          p_cartao_tipo: pagamento === "cartao" || pagamento2 === "cartao" ? cartaoTipo : null,
+        })
+      : await supabaseNavegador().rpc("registrar_venda_balcao", {
+          p_itens: itensRpc, p_pagamento: pagamento, p_desconto: valorDesconto,
+          p_valor_recebido: pagamento === "dinheiro" ? valorRecebido : null,
+          p_cliente_nome: cliente.trim() || null,
+          p_maquininha: pagamento === "cartao" ? maquininhaVenda?.id ?? null : null,
+          p_cartao_tipo: pagamento === "cartao" && maquininhaVenda ? cartaoTipo : null,
+        });
     if (error) return toast.error(error.message);
     const r = data as Omit<DadosCupom, "pagamento">;
     toast.success(`Venda #${r.numero} registrada`);
     setRecebimento(false);
     setDesconto("");
     setRecebido("");
+    setValorPagamento1(""); setValorPagamento2("");
+    setPagamentoCombinado(false);
     setCliente("");
     setCartaoTipo(null);
-    onFinalizado({ ...r, pagamento, valor_recebido: pagamento === "dinheiro" ? valorRecebido : null, cliente: cliente.trim() });
+    onFinalizado({ ...r, pagamento, pagamentos: pagamentoCombinado ? [{ forma: pagamento, valor: parcela1! }, { forma: pagamento2, valor: parcela2! }] : undefined, valor_recebido: dinheiroNaVenda > 0 ? valorRecebido : null, troco: dinheiroNaVenda > 0 && valorRecebido != null ? valorRecebido - dinheiroNaVenda : 0, cliente: cliente.trim() });
     } catch {
       toast.error("Falha de conexão. Confira a venda antes de tentar novamente.");
     } finally { setFinalizando(false); }
@@ -500,8 +519,17 @@ function PainelVenda({
               </button>
             ))}
           </div>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={pagamentoCombinado} onChange={(e) => setPagamentoCombinado(e.target.checked)} /> Combinar duas formas de pagamento</label>
+          {pagamentoCombinado && <div className="grid grid-cols-2 gap-3 rounded-lg border border-borda p-3">
+            <div className="space-y-2"><p className="text-xs font-semibold">1ª forma · {PAGAMENTOS.find(p => p.id === pagamento)?.rotulo}</p>
+              <Input aria-label="Valor da primeira forma" inputMode="decimal" placeholder="Valor (R$)" value={valorPagamento1} onChange={e => { const v=e.target.value.replace(/[^\d,.]/g,""); setValorPagamento1(v); const c=paraCentavos(v); if(c!=null) setValorPagamento2(centavosParaCampo(Math.max(0,total-c))); }} />
+            </div><div className="space-y-2"><p className="text-xs font-semibold">2ª forma</p>
+              <Select aria-label="Segunda forma de pagamento" value={pagamento2} onChange={e => setPagamento2(e.target.value as FormaPagamento)} className="h-10">{PAGAMENTOS.filter(p=>p.id!==pagamento).map(p=><option key={p.id} value={p.id}>{p.rotulo}</option>)}</Select>
+              <Input aria-label="Valor da segunda forma" inputMode="decimal" placeholder="Valor (R$)" value={valorPagamento2} onChange={e => setValorPagamento2(e.target.value.replace(/[^\d,.]/g,""))} />
+            </div><p className="col-span-2 text-xs text-suave">Rateio: {formatarPreco(somaParcelas)} de {formatarPreco(total)} {rateioInvalido ? "· ajuste os valores para fechar o total" : "· valores conferidos"}</p>
+          </div>}
 
-          {pagamento === "cartao" && tarifas && maquininhaVenda && (
+          {(pagamento === "cartao" || (pagamentoCombinado && pagamento2 === "cartao")) && tarifas && maquininhaVenda && (
             <div className="space-y-2">
               <div className="flex items-center gap-2">
                 <label htmlFor={`${uid}-maquininha`} className="rotulo w-20 shrink-0 text-suave">Maquininha</label>
@@ -524,14 +552,14 @@ function PainelVenda({
             </div>
           )}
 
-          {tarifa > 0 && (
+          {tarifa > 0 && !pagamentoCombinado && (
             <p className="rounded-lg bg-superficie-2 px-3 py-2 text-sm" aria-live="polite" data-testid="pdv-tarifa">
               Tarifa {maquininhaVenda ? `${maquininhaVenda.nome} ${cartaoTipo === "debito" ? "débito" : "crédito"}` : "do Pix"} ({formatarPercentual(tarifaBp)}): <span className="font-mono">− {formatarPreco(tarifa)}</span>
               <span className="block text-suave">A loja recebe <strong className="font-mono text-texto">{formatarPreco(total - tarifa)}</strong></span>
             </p>
           )}
 
-          {pagamento === "dinheiro" && (
+          {(pagamento === "dinheiro" || (pagamentoCombinado && pagamento2 === "dinheiro")) && (
             <div>
               <div className="flex items-center gap-2">
                 <label htmlFor={ids.recebido} className="rotulo w-20 shrink-0 text-suave">
@@ -540,7 +568,7 @@ function PainelVenda({
                 <Input
                   id={ids.recebido}
                   inputMode="decimal"
-                  placeholder={centavosParaCampo(total)}
+                  placeholder={centavosParaCampo(dinheiroNaVenda)}
                   value={recebido}
                   onChange={(e) => setRecebido(e.target.value.replace(/[^\d,.]/g, ""))}
                   aria-invalid={recebidoInsuficiente || recebidoInvalido}
@@ -635,7 +663,7 @@ function PainelVenda({
         {valorDesconto > 0 && <dl className="space-y-1 text-xs text-suave"><div className="flex justify-between"><dt>Subtotal</dt><dd className="font-mono">{formatarPreco(subtotal)}</dd></div><div className="flex justify-between"><dt>Desconto</dt><dd className="font-mono">− {formatarPreco(valorDesconto)}</dd></div></dl>}
         <div className="flex items-center gap-3 lg:block lg:space-y-3">
         <div className="min-w-0 lg:flex lg:items-baseline lg:justify-between"><span className="block text-xs text-suave lg:text-sm">Total da venda</span><strong className="whitespace-nowrap font-mono text-xl font-semibold tabular-nums lg:text-2xl" data-testid="pdv-total">{formatarPreco(total)}</strong></div>
-        <Button size="sm" className="h-11 flex-1 rounded-lg text-sm font-semibold shadow-none lg:h-10 lg:w-full" disabled={!itens.length || finalizando || (recebimento && (recebidoInsuficiente || recebidoInvalido || faltaTipoCartao))} onClick={(e) => { if (e.detail > 1) return; if (recebimento) void finalizar(); else setRecebimento(true); }}>
+        <Button size="sm" className="h-11 flex-1 rounded-lg text-sm font-semibold shadow-none lg:h-10 lg:w-full" disabled={!itens.length || finalizando || (recebimento && (recebidoInsuficiente || recebidoInvalido || rateioInvalido || faltaTipoCartao))} onClick={(e) => { if (e.detail > 1) return; if (recebimento) void finalizar(); else setRecebimento(true); }}>
           {finalizando ? "Registrando…" : recebimento ? `Finalizar · ${formatarPreco(total)}` : "Ir para pagamento"}
         </Button>
         </div>
