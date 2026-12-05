@@ -346,9 +346,9 @@ function Venda({
               <SheetTitle className="titulo text-3xl">Venda #{cupom.numero}</SheetTitle>
               <SheetDescription className="mt-1 text-suave">
                 Total {formatarPreco(cupom.total)}
-                {cupom.pagamento === "dinheiro" && cupom.troco ? ` · Troco ${formatarPreco(cupom.troco)}` : ""}
+                {cupom.valor_recebido != null && cupom.troco ? ` · Troco ${formatarPreco(cupom.troco)}` : ""}
               </SheetDescription>
-              {cupom.pagamento === "dinheiro" && (cupom.troco ?? 0) > 0 && (
+              {cupom.valor_recebido != null && (cupom.troco ?? 0) > 0 && (
                 <p className="mt-4 rounded-2xl bg-amarelo p-4 text-center text-preto">
                   <span className="rotulo block">Troco</span>
                   <span className="font-mono text-4xl font-bold">{formatarPreco(cupom.troco!)}</span>
@@ -439,7 +439,9 @@ function PainelVenda({
   const somaParcelas = (parcela1 ?? 0) + (parcela2 ?? 0);
   const dinheiroNaVenda = (pagamento === "dinheiro" ? (pagamentoCombinado ? parcela1 ?? 0 : total) : 0) + (pagamentoCombinado && pagamento2 === "dinheiro" ? parcela2 ?? 0 : 0);
   const troco = valorRecebido != null ? valorRecebido - dinheiroNaVenda : null;
-  const { bp: tarifaBp, maquininha: maquininhaVenda } = tarifaDaVenda(tarifas, pagamento, maquininha, cartaoTipo);
+  const formaCartao = pagamento === "cartao" || (pagamentoCombinado && pagamento2 === "cartao");
+  const formaTarifa = pagamentoCombinado && formaCartao ? "cartao" : pagamento;
+  const { bp: tarifaBp, maquininha: maquininhaVenda } = tarifaDaVenda(tarifas, formaTarifa, maquininha, cartaoTipo);
   // Com maquininha cadastrada, o cartão precisa de débito ou crédito (a taxa muda)
   const faltaTipoCartao = (pagamento === "cartao" || (pagamentoCombinado && pagamento2 === "cartao")) && !!maquininhaVenda && !cartaoTipo;
   const tarifa = calcularTarifa(pagamentoCombinado && pagamento === "cartao" ? parcela1 ?? 0 : total, tarifaBp);
