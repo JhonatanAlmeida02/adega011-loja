@@ -14,7 +14,7 @@ type Caixa = {
 type Movimento = { id: string; tipo: "sangria" | "suprimento"; valor: number; descricao: string | null; criado_em: string };
 type Pedido = {
   id: string; numero: number | string | null; criado_em: string; status: string; origem: string;
-  pagamento: string; total: number; desconto: number | null; itens: Array<Record<string, unknown>> | null;
+  pagamento: string; pagamentos: { forma: string; valor: number }[] | null; total: number; desconto: number | null; itens: Array<Record<string, unknown>> | null;
 };
 const hoje = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
 const dataHora = (v?: string | null) => v ? new Date(v).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "—";
@@ -66,7 +66,7 @@ export function PaginaControleCaixa() {
         const db = supabaseNavegador();
         const [m, p] = await Promise.all([
           db.from("caixa_movimentos").select("*").eq("caixa_id", selecionado).order("criado_em", { ascending: true }),
-          db.from("pedidos").select("id,numero,criado_em,status,origem,pagamento,total,desconto,itens").eq("caixa_id", selecionado).neq("status", "cancelado").order("criado_em", { ascending: true }),
+          db.from("pedidos").select("id,numero,criado_em,status,origem,pagamento,pagamentos,total,desconto,itens").eq("caixa_id", selecionado).neq("status", "cancelado").order("criado_em", { ascending: true }),
         ]);
         if (m.error) throw m.error;
         if (p.error) throw p.error;
@@ -86,8 +86,11 @@ export function PaginaControleCaixa() {
     const porOrigem = new Map<string, { qtd: number; total: number }>();
     const produtos = new Map<string, { quantidade: number; total: number }>();
     for (const p of pedidos) {
-      const pg = porPagamento.get(p.pagamento) ?? { qtd: 0, total: 0 };
-      pg.qtd++; pg.total += num(p.total); porPagamento.set(p.pagamento, pg);
+      const rateio = p.pagamentos?.length ? p.pagamentos : [{ forma: p.pagamento, valor: p.total }];
+      for (const parcela of rateio) {
+        const pg = porPagamento.get(parcela.forma) ?? { qtd: 0, total: 0 };
+        pg.qtd++; pg.total += num(parcela.valor); porPagamento.set(parcela.forma, pg);
+      }
       const og = porOrigem.get(p.origem) ?? { qtd: 0, total: 0 };
       og.qtd++; og.total += num(p.total); porOrigem.set(p.origem, og);
       for (const item of p.itens ?? []) {
@@ -147,8 +150,8 @@ export function PaginaControleCaixa() {
                     <Numero rotulo="Vendas registradas" valor={formatarPreco(resumo.total)} />
                     <Numero rotulo="Pedidos" valor={String(resumo.quantidade)} />
                     <Numero rotulo="Dinheiro vendido" valor={formatarPreco(resumo.dinheiro)} />
-                    <Numero rotulo="Pix" valor={formatarPreco(pedidos.filter(p=>p.pagamento==="pix").reduce((s,p)=>s+num(p.total),0))} />
-                    <Numero rotulo="Cartão" valor={formatarPreco(pedidos.filter(p=>p.pagamento==="cartao").reduce((s,p)=>s+num(p.total),0))} />
+                    <Numero rotulo="Pix" valor={formatarPreco(resumo.porPagamento.find(([k])=>k==="pix")?.[1].total ?? 0)} />
+                    <Numero rotulo="Cartão" valor={formatarPreco(resumo.porPagamento.find(([k])=>k==="cartao")?.[1].total ?? 0)} />
                     <Numero rotulo="Troco inicial" valor={formatarPreco(caixa.valor_inicial)} />
                   </div>
                   <Cartao>
@@ -175,7 +178,7 @@ export function PaginaControleCaixa() {
                   </Cartao>
                   <Cartao>
                     <h3 className="titulo mb-3 text-xl">Vendas da sessão</h3>
-                    {pedidos.length ? <div className="overflow-x-auto"><table className="w-full min-w-[620px] text-sm"><thead><tr className="rotulo text-left text-suave"><th className="pb-2">Pedido</th><th className="pb-2">Horário</th><th className="pb-2">Origem</th><th className="pb-2">Pagamento</th><th className="pb-2 text-right">Total</th></tr></thead><tbody className="divide-y divide-borda">{pedidos.map(p=><tr key={p.id}><td className="py-2 font-mono">#{p.numero ?? p.id.slice(0,8)}</td><td className="py-2">{dataHora(p.criado_em)}</td><td className="py-2">{origemNome[p.origem] ?? p.origem}</td><td className="py-2">{pagamentoNome[p.pagamento] ?? p.pagamento}</td><td className="py-2 text-right font-mono">{formatarPreco(p.total)}</td></tr>)}</tbody></table></div> : <p className="text-sm text-suave">Nenhuma venda vinculada a esta sessão.</p>}
+                    {pedidos.length ? <div className="overflow-x-auto"><table className="w-full min-w-[620px] text-sm"><thead><tr className="rotulo text-left text-suave"><th className="pb-2">Pedido</th><th className="pb-2">Horário</th><th className="pb-2">Origem</th><th className="pb-2">Pagamento</th><th className="pb-2 text-right">Total</th></tr></thead><tbody className="divide-y divide-borda">{pedidos.map(p=><tr key={p.id}><td className="py-2 font-mono">#{p.numero ?? p.id.slice(0,8)}</td><td className="py-2">{dataHora(p.criado_em)}</td><td className="py-2">{origemNome[p.origem] ?? p.origem}</td><td className="py-2">{p.pagamentos?.length ? p.pagamentos.map(x => `${pagamentoNome[x.forma] ?? x.forma}: ${formatarPreco(x.valor)}`).join(" + ") : pagamentoNome[p.pagamento] ?? p.pagamento}</td><td className="py-2 text-right font-mono">{formatarPreco(p.total)}</td></tr>)}</tbody></table></div> : <p className="text-sm text-suave">Nenhuma venda vinculada a esta sessão.</p>}
                   </Cartao>
                   <Cartao>
                     <h3 className="titulo mb-3 text-xl">Movimentações do caixa</h3>
