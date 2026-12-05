@@ -21,6 +21,7 @@ export interface DadosCupom {
   desconto: number;
   total: number;
   pagamento: FormaPagamento;
+  pagamentos?: { forma: FormaPagamento; valor: number }[];
   valor_recebido?: number | null;
   troco?: number;
   cliente?: string;
@@ -83,9 +84,9 @@ export function Cupom({ dados, loja }: { dados: DadosCupom; loja: { nome: string
       </p>
       <p className="flex justify-between">
         <span>Pagamento</span>
-        <span>{dados.pagamento === "cartao" ? "Cartão" : NOMES_PAGAMENTO[dados.pagamento]}</span>
+        <span>{dados.pagamentos?.length ? dados.pagamentos.map(p => `${NOMES_PAGAMENTO[p.forma]} ${formatarPreco(p.valor)}`).join(" + ") : dados.pagamento === "cartao" ? "Cartão" : NOMES_PAGAMENTO[dados.pagamento]}</span>
       </p>
-      {dados.pagamento === "dinheiro" && dados.valor_recebido != null && (
+      {dados.valor_recebido != null && (
         <>
           <p className="flex justify-between">
             <span>Recebido</span>
