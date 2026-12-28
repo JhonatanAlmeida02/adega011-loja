@@ -190,7 +190,7 @@ export function PaginaRelatorios() {
             <Numero rotulo="Descontos" valor={formatarPreco(dados.descontos)} />
             <Numero rotulo="Cancelados" valor={String(dados.cancelados)} />
             {(dados.fiado_a_receber ?? 0) > 0 && <Numero rotulo="Fiado a receber (hoje)" valor={formatarPreco(dados.fiado_a_receber ?? 0)} />}
-            {(dados.fiado_recebido ?? 0) > 0 && <Numero rotulo="Fiado recebido no período" valor={formatarPreco(dados.fiado_recebido ?? 0)} />}
+            {(dados.fiado_recebido ?? 0) > 0 && <Numero rotulo="Dos quais, fiado recebido" valor={formatarPreco(dados.fiado_recebido ?? 0)} />}
           </div>
 
           <Comparativo atual={dados} inicio={inicio} fim={fim} />

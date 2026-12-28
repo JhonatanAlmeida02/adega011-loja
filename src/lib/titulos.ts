@@ -17,6 +17,47 @@ export interface Titulo {
   lancamento_id: string | null;
   parcela: number | null;
   parcelas: number | null;
+  /** Preenchido quando a linha é um fiado em aberto, mostrado só para consulta. */
+  fiado_id?: string;
+}
+
+/** O que Contas a receber usa de um fiado (vem de `listar_fiados('abertos')`). */
+export interface FiadoParaReceber {
+  id: string;
+  numero: number;
+  cliente_nome: string;
+  saldo: number;
+  vencimento: string;
+  status: string;
+  quitado_em: string | null;
+}
+
+/**
+ * Fiados em aberto como linhas de Contas a receber: valor = o que falta pagar.
+ * Só para consulta; o recebimento continua na tela Fiados. Nada é gravado em
+ * financeiro_titulos, então a dívida não aparece duas vezes.
+ */
+export function fiadosComoTitulos(fiados: FiadoParaReceber[]): Titulo[] {
+  return fiados
+    .filter((f) => f.status === "fiado" && !f.quitado_em && f.saldo > 0)
+    .map((f) => ({
+      id: `fiado-${f.id}`,
+      tipo: "receber",
+      descricao: `Fiado #${f.numero}`,
+      pessoa: f.cliente_nome,
+      categoria: "Fiado",
+      documento: "",
+      observacoes: "",
+      valor: f.saldo,
+      vencimento: f.vencimento,
+      status: "aberto",
+      pago_em: null,
+      conta_id: null,
+      lancamento_id: null,
+      parcela: null,
+      parcelas: null,
+      fiado_id: f.id,
+    }));
 }
 
 export const TEXTOS_TITULO = {

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { diasEntre, resumoTitulos, situacaoTitulo } from "../../src/lib/titulos";
+import { diasEntre, fiadosComoTitulos, resumoTitulos, situacaoTitulo } from "../../src/lib/titulos";
 
 const hoje = "2026-11-16";
 const t = (vencimento: string, status: "aberto" | "pago" | "cancelado" = "aberto", valor = 1000) =>
@@ -65,4 +65,21 @@ test("período: este mês, próximo, ano e filtro (vencidas anteriores continuam
   assert.equal(noPeriodo(conta("2026-11-20"), dez, hoje), false); // ainda não venceu e é de outro mês
   assert.equal(noPeriodo(conta("2026-10-05"), dez, hoje), true); // vencida e em aberto: continua aparecendo
   assert.equal(noPeriodo(conta("2026-12-05", "pago", "2026-11-10"), dez, hoje), false); // paga: vale a data do pagamento
+});
+
+test("fiados em aberto viram contas a receber só para consulta, com o que falta pagar", () => {
+  const base = { cliente_nome: "Seu Zé", vencimento: "2026-11-10", status: "fiado", quitado_em: null };
+  const linhas = fiadosComoTitulos([
+    { ...base, id: "a", numero: 12, saldo: 2000 },
+    { ...base, id: "b", numero: 13, saldo: 0, quitado_em: "2026-11-12T10:00:00Z" },
+    { ...base, id: "c", numero: 14, saldo: 500, status: "cancelado" },
+  ]);
+  assert.equal(linhas.length, 1);
+  assert.deepEqual(
+    { id: linhas[0].id, descricao: linhas[0].descricao, pessoa: linhas[0].pessoa, categoria: linhas[0].categoria, valor: linhas[0].valor, status: linhas[0].status, fiado_id: linhas[0].fiado_id },
+    { id: "fiado-a", descricao: "Fiado #12", pessoa: "Seu Zé", categoria: "Fiado", valor: 2000, status: "aberto", fiado_id: "a" },
+  );
+  // Entra no resumo como conta vencida
+  assert.deepEqual(resumoTitulos(linhas, hoje).vencidas, { quantidade: 1, valor: 2000 });
+  assert.equal(situacaoTitulo(linhas[0], hoje).tipo, "vencida");
 });
