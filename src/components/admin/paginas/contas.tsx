@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { Ban, Pencil, Plus, RefreshCw, Search, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { supabaseNavegador } from "@/lib/supabase/navegador";
 import { hojeFinanceiro, type ContaFinanceira } from "@/lib/financeiro";
 import {
-  CATEGORIAS_TITULO, TEXTOS_TITULO, dataBr, intervaloPeriodo, noPeriodo, resumoTitulos, situacaoTitulo,
-  type Periodo, type Situacao, type TipoTitulo, type Titulo,
+  CATEGORIAS_TITULO, TEXTOS_TITULO, dataBr, fiadosComoTitulos, intervaloPeriodo, noPeriodo, resumoTitulos, situacaoTitulo,
+  type FiadoParaReceber, type Periodo, type Situacao, type TipoTitulo, type Titulo,
 } from "@/lib/titulos";
 import { centavosParaCampo, cn, formatarPreco, paraCentavos } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -31,8 +32,11 @@ export const CORES_SITUACAO: Record<Situacao["tipo"], string> = {
   cancelada: "border-borda bg-superficie-2 text-suave line-through",
 };
 
-/** Contas a pagar/receber (de um tipo ou dos dois) e as contas do Financeiro. */
-export function useContasFinanceiras(tipo?: TipoTitulo) {
+/**
+ * Contas a pagar/receber (de um tipo ou dos dois) e as contas do Financeiro.
+ * Com `comFiados`, os fiados em aberto entram como contas a receber só para consulta.
+ */
+export function useContasFinanceiras(tipo?: TipoTitulo, comFiados = false) {
   const [titulos, setTitulos] = useState<Titulo[] | null>(null);
   const [contas, setContas] = useState<ContaFinanceira[]>([]);
   const [erro, setErro] = useState("");
@@ -45,15 +49,18 @@ export function useContasFinanceiras(tipo?: TipoTitulo) {
     Promise.all([
       consulta.order("vencimento").order("criado_em").limit(5000),
       sb.from("financeiro_saldos").select("*").order("padrao", { ascending: false }).order("nome"),
-    ]).then(([t, c]) => {
+      comFiados ? sb.rpc("listar_fiados", { p_situacao: "abertos" }) : Promise.resolve({ data: [], error: null }),
+    ]).then(([t, c, f]) => {
       if (!ativo) return;
       const falha = t.error ?? c.error;
-      setErro(falha ? `Não foi possível carregar: ${falha.message}` : "");
-      if (!t.error) setTitulos((t.data ?? []) as Titulo[]);
+      setErro(falha ? `Não foi possível carregar: ${falha.message}` : f.error ? `Os fiados não carregaram: ${f.error.message}` : "");
+      // Se só os fiados falharem, as contas aparecem mesmo assim
+      const fiados = f.error ? [] : fiadosComoTitulos((f.data ?? []) as FiadoParaReceber[]);
+      if (!t.error) setTitulos([...((t.data ?? []) as Titulo[]), ...fiados]);
       if (!c.error) setContas((c.data ?? []) as ContaFinanceira[]);
     });
     return () => { ativo = false; };
-  }, [tipo, versao]);
+  }, [tipo, comFiados, versao]);
   return { titulos, contas, erro, atualizar: () => setVersao((v) => v + 1) };
 }
 
@@ -69,7 +76,7 @@ export function sugestoesTitulos(titulos: Titulo[] | null, tipo: TipoTitulo) {
 /** Contas a pagar ou a receber, ligadas às contas do Financeiro. */
 export function PaginaContas({ tipo }: { tipo: TipoTitulo }) {
   const textos = TEXTOS_TITULO[tipo];
-  const { titulos, contas, erro, atualizar } = useContasFinanceiras(tipo);
+  const { titulos, contas, erro, atualizar } = useContasFinanceiras(tipo, tipo === "receber");
   const [filtro, setFiltro] = useState<Filtro>("abertas");
   const [periodo, setPeriodo] = useState<Periodo>("tudo");
   const [de, setDe] = useState("");
@@ -109,7 +116,7 @@ export function PaginaContas({ tipo }: { tipo: TipoTitulo }) {
         titulo={textos.titulo}
         descricao={tipo === "pagar"
           ? "Cadastre o que a loja precisa pagar e, ao pagar, escolha de qual conta sai o dinheiro. O extrato do Financeiro é atualizado sozinho."
-          : "Cadastre o que a loja tem para receber e, ao receber, escolha em qual conta entra o dinheiro. O extrato do Financeiro é atualizado sozinho."}
+          : "Cadastre o que a loja tem para receber e, ao receber, escolha em qual conta entra o dinheiro. O extrato do Financeiro é atualizado sozinho. Os fiados em aberto aparecem aqui só para consulta; para receber, use a tela Fiados."}
         acoes={<Button onClick={() => setAcao({ tipo: "editar" })}><Plus /> {textos.novo}</Button>}
       />
       {erro && <p role="alert" className="mb-4 rounded-lg border border-perigo/40 p-3 text-sm text-perigo">{erro}</p>}
@@ -185,7 +192,10 @@ export function PaginaContas({ tipo }: { tipo: TipoTitulo }) {
                 </div>
                 <strong className="ml-auto font-mono tabular-nums">{formatarPreco(t.valor)}</strong>
                 <div className="flex items-center gap-1">
-                  {t.status === "aberto" && (
+                  {t.fiado_id && (
+                    <Button asChild size="sm" variant="suave"><Link href="/admin/fiados" aria-label={`Abrir ${t.descricao} em Fiados`}>Abrir em Fiados</Link></Button>
+                  )}
+                  {!t.fiado_id && t.status === "aberto" && (
                     <>
                       <Button size="sm" onClick={() => setAcao({ tipo: "baixar", titulo: t })}>{textos.acao}</Button>
                       <Button size="icone-sm" variant="fantasma" aria-label={`Editar ${t.descricao}`} onClick={() => setAcao({ tipo: "editar", titulo: t })}><Pencil /></Button>
@@ -194,7 +204,7 @@ export function PaginaContas({ tipo }: { tipo: TipoTitulo }) {
                       </Confirmar>
                     </>
                   )}
-                  {t.status === "pago" && (
+                  {!t.fiado_id && t.status === "pago" && (
                     <Button size="sm" variant="suave" onClick={() => setAcao({ tipo: "desfazer", titulo: t })}><Undo2 /> Desfazer</Button>
                   )}
                 </div>
