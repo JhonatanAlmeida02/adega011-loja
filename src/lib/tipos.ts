@@ -229,6 +229,12 @@ export const NOMES_STATUS: Record<StatusPedido, string> = {
   cancelado: "Cancelado",
 };
 
+/** Vendas em geral (Financeiro, relatórios, cupom): inclui o fiado, que não é forma de pagamento da loja. */
+export type PagamentoVenda = FormaPagamento | "fiado";
+export const NOMES_PAGAMENTO_VENDA: Record<PagamentoVenda, string> = { ...NOMES_PAGAMENTO, fiado: "Fiado" };
+export type StatusVenda = StatusPedido | "fiado";
+export const NOMES_STATUS_VENDA: Record<StatusVenda, string> = { ...NOMES_STATUS, fiado: "Fiado" };
+
 export interface ItemPedido {
   produto_id: string;
   nome: string;

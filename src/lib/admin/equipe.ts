@@ -11,7 +11,7 @@ export type MembroEquipe = {
 
 export const PAPEIS: Record<Papel, { nome: string; descricao: string }> = {
   admin: { nome: "Administrador", descricao: "Vê e altera tudo: produtos, estoque, financeiro, relatórios, configurações e usuários." },
-  operador: { nome: "Operador", descricao: "Só Pedidos e PDV: acompanha pedidos, muda o status, abre/fecha o caixa e vende no balcão." },
+  operador: { nome: "Operador", descricao: "Só Pedidos, PDV e Fiados: acompanha pedidos, muda o status, abre/fecha o caixa, vende no balcão, lança e recebe fiado." },
 };
 
 /** Mesma regra da Edge Function "equipe": 8 a 72 caracteres, com letra e número. */

@@ -19,6 +19,7 @@ import {
   ClipboardCheck,
   ExternalLink,
   FileDown,
+  HandCoins,
   Image as IconeImagem,
   LayoutGrid,
   LogOut,
@@ -52,6 +53,7 @@ const SECOES: { titulo: string; icone: LucideIcon; links: LinkPainel[] }[] = [
     links: [
       { href: "/admin", rotulo: "Pedidos", icone: ClipboardList, principal: true },
       { href: "/admin/pdv", rotulo: "PDV", icone: ShoppingCart, principal: true },
+      { href: "/admin/fiados", rotulo: "Fiados", icone: HandCoins, principal: false },
       { href: "/admin/relatorios", rotulo: "Relatórios", icone: BarChart3, principal: false },
     ],
   },
@@ -277,7 +279,7 @@ export function Painel({ children }: { children: React.ReactNode }) {
           {permitido ? children : (
             <div className="mx-auto max-w-md py-16 text-center">
               <h1 className="titulo text-3xl">Sem permissão</h1>
-              <p className="mt-3 text-suave">Esta tela é só do administrador. Como operador, você usa Pedidos e PDV.</p>
+              <p className="mt-3 text-suave">Esta tela é só do administrador. Como operador, você usa Pedidos, PDV e Fiados.</p>
               <Button asChild className="mt-6"><Link href="/admin">Ir para Pedidos</Link></Button>
             </div>
           )}

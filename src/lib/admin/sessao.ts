@@ -11,7 +11,7 @@ export type EstadoSessao =
   | { estado: "negado"; email: string }
   | { estado: "ok"; email: string; papel: Papel; nome: string };
 
-/** Papel na equipe: admin vê tudo; operador só Pedidos e PDV (o banco garante). */
+/** Papel na equipe: admin vê tudo; operador só Pedidos, PDV e Fiados (o banco garante). */
 export type Papel = "admin" | "operador";
 
 /** Confere se há usuário logado e se ele faz parte da equipe (tabela admins), com o papel. */
@@ -58,7 +58,7 @@ export const PapelPainel = createContext<Papel>("operador");
 export const usePapel = () => useContext(PapelPainel);
 
 /** Telas que o operador pode abrir (o resto é só do administrador). */
-export const TELAS_OPERADOR = ["/admin", "/admin/pdv"];
+export const TELAS_OPERADOR = ["/admin", "/admin/pdv", "/admin/fiados"];
 
 /** O papel pode abrir esta tela? (/admin é só a de Pedidos; as outras valem com sub-rotas) */
 export function podeAbrir(papel: Papel, caminho: string): boolean {

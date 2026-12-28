@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { supabaseNavegador } from "@/lib/supabase/navegador";
-import { NOMES_ORIGEM, NOMES_PAGAMENTO, type FormaPagamento } from "@/lib/tipos";
+import { NOMES_ORIGEM, NOMES_PAGAMENTO_VENDA, type PagamentoVenda } from "@/lib/tipos";
 import { cn, formatarPreco } from "@/lib/utils";
 import { Input } from "@/components/ui/campos";
 import { Button } from "@/components/ui/button";
@@ -106,7 +106,7 @@ function FalhaRelatorio({ mensagem, onTentar }: { mensagem: string; onTentar: ()
 
 const NOME_CHAVE: Record<string, string> = {
   ...NOMES_ORIGEM,
-  ...Object.fromEntries(Object.entries(NOMES_PAGAMENTO).map(([k, v]) => [k, k === "cartao" ? "Cartão" : v])),
+  ...Object.fromEntries(Object.entries(NOMES_PAGAMENTO_VENDA).map(([k, v]) => [k, k === "cartao" ? "Cartão" : v])),
 };
 
 export function PaginaRelatorios() {
@@ -189,6 +189,8 @@ export function PaginaRelatorios() {
             <Numero rotulo="Taxas de entrega" valor={formatarPreco(dados.taxas_entrega)} />
             <Numero rotulo="Descontos" valor={formatarPreco(dados.descontos)} />
             <Numero rotulo="Cancelados" valor={String(dados.cancelados)} />
+            {(dados.fiado_a_receber ?? 0) > 0 && <Numero rotulo="Fiado a receber (hoje)" valor={formatarPreco(dados.fiado_a_receber ?? 0)} />}
+            {(dados.fiado_recebido ?? 0) > 0 && <Numero rotulo="Fiado recebido no período" valor={formatarPreco(dados.fiado_recebido ?? 0)} />}
           </div>
 
           <Comparativo atual={dados} inicio={inicio} fim={fim} />
@@ -334,7 +336,7 @@ function Barras({ titulo, linhas }: { titulo: string; linhas: Linha[] }) {
         {linhas.map((l) => (
           <li key={l.chave}>
             <div className="mb-1 flex items-baseline justify-between gap-2 text-sm">
-              <span className="font-bold">{NOME_CHAVE[l.chave as FormaPagamento] ?? l.chave}</span>
+              <span className="font-bold">{NOME_CHAVE[l.chave as PagamentoVenda] ?? l.chave}</span>
               <span className="font-mono">
                 {formatarPreco(l.total)} <span className="text-suave">· {l.pedidos}</span>
               </span>

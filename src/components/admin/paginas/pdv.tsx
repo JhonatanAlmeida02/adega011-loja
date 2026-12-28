@@ -30,6 +30,9 @@ interface ResumoCaixa {
   quantidade_vendas: number;
   suprimentos: number;
   sangrias: number;
+  /** Pagamentos de fiado recebidos neste caixa (não são vendas do caixa) */
+  fiados_recebidos?: { pagamento: FormaPagamento; quantidade: number; total: number }[];
+  total_fiados_recebidos?: number;
   dinheiro_esperado: number;
   valor_contado: number | null;
   diferenca?: number;
@@ -48,6 +51,14 @@ const PAGAMENTOS: { id: FormaPagamento; rotulo: string }[] = [
   { id: "pix", rotulo: "Pix" },
   { id: "cartao", rotulo: "Cartão" },
 ];
+
+/** Data de hoje em São Paulo somada de N dias (AAAA-MM-DD). */
+function diaMais(dias: number): string {
+  const hoje = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
+  const d = new Date(`${hoje}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + dias);
+  return d.toISOString().slice(0, 10);
+}
 
 const hora = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" });
 
@@ -343,9 +354,10 @@ function Venda({
         <SheetContent rotuloFechar="Fechar cupom" className="overflow-y-auto">
           {cupom && (
             <div className="px-5 pt-4 pb-6 pr-16 md:px-6">
-              <SheetTitle className="titulo text-3xl">Venda #{cupom.numero}</SheetTitle>
+              <SheetTitle className="titulo text-3xl">{cupom.vencimento ? "Fiado" : "Venda"} #{cupom.numero}</SheetTitle>
               <SheetDescription className="mt-1 text-suave">
                 Total {formatarPreco(cupom.total)}
+                {cupom.vencimento ? ` · vence em ${cupom.vencimento.split("-").reverse().join("/")}` : ""}
                 {cupom.valor_recebido != null && cupom.troco ? ` · Troco ${formatarPreco(cupom.troco)}` : ""}
               </SheetDescription>
               {cupom.valor_recebido != null && (cupom.troco ?? 0) > 0 && (
@@ -403,6 +415,12 @@ function PainelVenda({
   const [valorPagamento2, setValorPagamento2] = useState("");
   const [recebido, setRecebido] = useState("");
   const [cliente, setCliente] = useState("");
+  // Fiado: a pessoa leva agora e paga depois (não entra no caixa)
+  const [fiado, setFiado] = useState(false);
+  const [fiadoNome, setFiadoNome] = useState("");
+  const [fiadoTelefone, setFiadoTelefone] = useState("");
+  const [fiadoVencimento, setFiadoVencimento] = useState("");
+  const [fiadoObs, setFiadoObs] = useState("");
   const [finalizando, setFinalizando] = useState(false);
   // Maquininhas e taxa do Pix (Configurações): mostram quanto a loja recebe de fato
   const [tarifas, setTarifas] = useState<TarifasPagamento | null>(null);
@@ -422,7 +440,7 @@ function PainelVenda({
   }, [recebimento]);
   // ids únicos por instância do painel
   const uid = useId();
-  const ids = { desconto: `${uid}-desconto`, recebido: `${uid}-recebido`, cliente: `${uid}-cliente` };
+  const ids = { desconto: `${uid}-desconto`, recebido: `${uid}-recebido`, cliente: `${uid}-cliente`, fiadoNome: `${uid}-fiado-nome`, fiadoTelefone: `${uid}-fiado-telefone`, fiadoVencimento: `${uid}-fiado-vencimento`, fiadoObs: `${uid}-fiado-obs` };
 
   const valorDesconto = (() => {
     if (!desconto.trim()) return 0;
@@ -448,8 +466,46 @@ function PainelVenda({
   const rateioInvalido = pagamentoCombinado && (pagamento2 === pagamento || parcela1 == null || parcela2 == null || parcela1 <= 0 || parcela2 <= 0 || somaParcelas !== total);
   const recebidoInsuficiente = dinheiroNaVenda > 0 && valorRecebido != null && valorRecebido < dinheiroNaVenda;
   const recebidoInvalido = dinheiroNaVenda > 0 && recebido.trim() !== "" && valorRecebido === null;
+  const fiadoIncompleto = fiado && (!fiadoNome.trim() || !fiadoVencimento || fiadoVencimento < diaMais(0));
+  // No fiado só valem nome e vencimento; as regras de pagamento não se aplicam
+  const bloqueioPagamento = fiado ? fiadoIncompleto : recebidoInsuficiente || recebidoInvalido || rateioInvalido || faltaTipoCartao;
+
+  const limparPagamento = () => {
+    setRecebimento(false);
+    setDesconto("");
+    setRecebido("");
+    setValorPagamento1(""); setValorPagamento2("");
+    setPagamentoCombinado(false);
+    setCliente("");
+    setCartaoTipo(null);
+    setFiado(false); setFiadoNome(""); setFiadoTelefone(""); setFiadoVencimento(""); setFiadoObs("");
+  };
+
+  const finalizarFiado = async () => {
+    if (!itens.length || fiadoIncompleto || finalizando) return;
+    setFinalizando(true);
+    try {
+      const itensRpc = itens.map((i) => ({ produto_id: i.produto.id, quantidade: i.quantidade, opcoes: i.opcoes.map((o) => o.id) }));
+      const { data, error } = await supabaseNavegador().rpc("registrar_fiado", {
+        p_itens: itensRpc,
+        p_cliente_nome: fiadoNome.trim(),
+        p_vencimento: fiadoVencimento,
+        p_telefone: fiadoTelefone.trim() || null,
+        p_desconto: valorDesconto,
+        p_observacoes: fiadoObs.trim() || null,
+      });
+      if (error) return toast.error(error.message);
+      const r = data as { numero: number; criado_em: string; itens: DadosCupom["itens"]; subtotal: number; desconto: number; total: number; cliente: string; vencimento: string };
+      toast.success(`Fiado #${r.numero} de ${r.cliente} registrado`);
+      limparPagamento();
+      onFinalizado({ ...r, pagamento: "fiado", valor_recebido: null, troco: 0 });
+    } catch {
+      toast.error("Falha de conexão. Confira na tela Fiados antes de tentar novamente.");
+    } finally { setFinalizando(false); }
+  };
 
   const finalizar = async () => {
+    if (fiado) return finalizarFiado();
     if (!itens.length || recebidoInsuficiente || (dinheiroNaVenda > 0 && recebidoInvalido) || rateioInvalido || faltaTipoCartao || finalizando) return;
     setFinalizando(true);
     try {
@@ -474,13 +530,7 @@ function PainelVenda({
     if (error) return toast.error(error.message);
     const r = data as Omit<DadosCupom, "pagamento">;
     toast.success(`Venda #${r.numero} registrada`);
-    setRecebimento(false);
-    setDesconto("");
-    setRecebido("");
-    setValorPagamento1(""); setValorPagamento2("");
-    setPagamentoCombinado(false);
-    setCliente("");
-    setCartaoTipo(null);
+    limparPagamento();
     onFinalizado({ ...r, pagamento, pagamentos: pagamentoCombinado ? [{ forma: pagamento, valor: parcela1! }, { forma: pagamento2, valor: parcela2! }] : undefined, valor_recebido: dinheiroNaVenda > 0 ? valorRecebido : null, troco: dinheiroNaVenda > 0 && valorRecebido != null ? valorRecebido - dinheiroNaVenda : 0, cliente: cliente.trim() });
     } catch {
       toast.error("Falha de conexão. Confira a venda antes de tentar novamente.");
@@ -502,25 +552,59 @@ function PainelVenda({
       {recebimento ? <fieldset disabled={finalizando} className="min-h-0 flex-1 p-5 lg:overflow-y-auto">
         <legend className="sr-only">Recebimento da venda</legend>
         <div className="mx-auto max-w-lg space-y-5">
-          <p className="text-sm text-suave">Escolha a forma de pagamento para concluir.</p>
+          <p className="text-sm text-suave">{fiado ? "Fiado: a pessoa leva agora e paga depois. O estoque sai, mas o dinheiro só entra no caixa quando ela pagar, na tela Fiados." : "Escolha a forma de pagamento para concluir."}</p>
         <div className="space-y-4">
-          <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Forma de pagamento">
+          <div className="grid grid-cols-4 gap-2" role="radiogroup" aria-label="Forma de pagamento">
             {PAGAMENTOS.map((p) => (
               <button
                 key={p.id}
                 type="button"
                 role="radio"
-                aria-checked={pagamento === p.id}
-                onClick={() => { setPagamento(p.id); if (pagamento2 === p.id) setPagamento2(PAGAMENTOS.find((x) => x.id !== p.id)!.id); }}
+                aria-checked={!fiado && pagamento === p.id}
+                onClick={() => { setFiado(false); setPagamento(p.id); if (pagamento2 === p.id) setPagamento2(PAGAMENTOS.find((x) => x.id !== p.id)!.id); }}
                 className={cn(
                   "h-10 cursor-pointer rounded-lg border text-sm font-medium",
-                  pagamento === p.id ? "border-rosa bg-rosa/10 text-rosa-texto" : "border-borda",
+                  !fiado && pagamento === p.id ? "border-rosa bg-rosa/10 text-rosa-texto" : "border-borda",
                 )}
               >
                 {p.rotulo}
               </button>
             ))}
+            <button
+              type="button"
+              role="radio"
+              aria-checked={fiado}
+              onClick={() => { setFiado(true); setPagamentoCombinado(false); if (!fiadoNome && cliente.trim()) setFiadoNome(cliente.trim()); }}
+              className={cn("h-10 cursor-pointer rounded-lg border text-sm font-medium", fiado ? "border-rosa bg-rosa/10 text-rosa-texto" : "border-borda")}
+            >
+              Fiado
+            </button>
           </div>
+          {fiado && (
+            <div className="space-y-3 rounded-lg border border-borda p-3" data-testid="pdv-fiado">
+              <Campo label="Nome de quem levou" htmlFor={ids.fiadoNome}>
+                <Input id={ids.fiadoNome} value={fiadoNome} onChange={(e) => setFiadoNome(e.target.value)} maxLength={80} autoComplete="off" aria-invalid={!fiadoNome.trim()} />
+              </Campo>
+              <Campo label="Vencimento" htmlFor={ids.fiadoVencimento}>
+                <Input id={ids.fiadoVencimento} type="date" min={diaMais(0)} value={fiadoVencimento} onChange={(e) => setFiadoVencimento(e.target.value)} aria-invalid={!fiadoVencimento} />
+              </Campo>
+              <div className="flex flex-wrap gap-1.5">
+                {[[7, "Em 7 dias"], [15, "Em 15 dias"], [30, "Em 30 dias"]].map(([d, r]) => (
+                  <button key={d} type="button" onClick={() => setFiadoVencimento(diaMais(d as number))}
+                    className={cn("h-7 cursor-pointer rounded-md border px-2 text-[11px]", fiadoVencimento === diaMais(d as number) ? "border-rosa text-rosa-texto" : "border-borda text-suave hover:border-rosa")}>
+                    {r}
+                  </button>
+                ))}
+              </div>
+              <Campo label="WhatsApp (opcional, para cobrar)" htmlFor={ids.fiadoTelefone}>
+                <Input id={ids.fiadoTelefone} inputMode="tel" placeholder="(11) 99999-9999" value={fiadoTelefone} onChange={(e) => setFiadoTelefone(e.target.value)} maxLength={20} />
+              </Campo>
+              <Campo label="Observação (opcional)" htmlFor={ids.fiadoObs}>
+                <Input id={ids.fiadoObs} value={fiadoObs} onChange={(e) => setFiadoObs(e.target.value)} maxLength={300} />
+              </Campo>
+            </div>
+          )}
+          {!fiado && <>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={pagamentoCombinado} onChange={(e) => setPagamentoCombinado(e.target.checked)} /> Combinar duas formas de pagamento</label>
           {pagamentoCombinado && <div className="grid grid-cols-2 gap-3 rounded-lg border border-borda p-3">
             <div className="space-y-2"><p className="text-xs font-semibold">1ª forma · {PAGAMENTOS.find(p => p.id === pagamento)?.rotulo}</p>
@@ -596,10 +680,11 @@ function PainelVenda({
               )}
             </div>
           )}
+          </>}
         </div>
 
         <details className="rounded-lg border border-borda px-3 py-2">
-          <summary className="cursor-pointer text-xs font-medium text-suave">Desconto e identificação do cliente{valorDesconto > 0 ? ` · − ${formatarPreco(valorDesconto)}` : ""}</summary>
+          <summary className="cursor-pointer text-xs font-medium text-suave">{fiado ? "Desconto" : "Desconto e identificação do cliente"}{valorDesconto > 0 ? ` · − ${formatarPreco(valorDesconto)}` : ""}</summary>
           <div className="mt-3 space-y-3">
             <div className="flex items-center gap-2">
               <label htmlFor={ids.desconto} className="rotulo w-20 shrink-0 text-suave">
@@ -631,12 +716,12 @@ function PainelVenda({
               />
             </div>
 
-            <div className="flex items-center gap-2">
+            {!fiado && <div className="flex items-center gap-2">
               <label htmlFor={ids.cliente} className="rotulo w-20 shrink-0 text-suave">
                 Cliente
               </label>
               <Input id={ids.cliente} placeholder="Opcional" value={cliente} onChange={(e) => setCliente(e.target.value)} className="h-10" maxLength={80} />
-            </div>
+            </div>}
 
           </div>
         </details>
@@ -665,8 +750,8 @@ function PainelVenda({
         {valorDesconto > 0 && <dl className="space-y-1 text-xs text-suave"><div className="flex justify-between"><dt>Subtotal</dt><dd className="font-mono">{formatarPreco(subtotal)}</dd></div><div className="flex justify-between"><dt>Desconto</dt><dd className="font-mono">− {formatarPreco(valorDesconto)}</dd></div></dl>}
         <div className="flex items-center gap-3 lg:block lg:space-y-3">
         <div className="min-w-0 lg:flex lg:items-baseline lg:justify-between"><span className="block text-xs text-suave lg:text-sm">Total da venda</span><strong className="whitespace-nowrap font-mono text-xl font-semibold tabular-nums lg:text-2xl" data-testid="pdv-total">{formatarPreco(total)}</strong></div>
-        <Button size="sm" className="h-11 flex-1 rounded-lg text-sm font-semibold shadow-none lg:h-10 lg:w-full" disabled={!itens.length || finalizando || (recebimento && (recebidoInsuficiente || recebidoInvalido || rateioInvalido || faltaTipoCartao))} onClick={(e) => { if (e.detail > 1) return; if (recebimento) void finalizar(); else setRecebimento(true); }}>
-          {finalizando ? "Registrando…" : recebimento ? `Finalizar · ${formatarPreco(total)}` : "Ir para pagamento"}
+        <Button size="sm" className="h-11 flex-1 rounded-lg text-sm font-semibold shadow-none lg:h-10 lg:w-full" disabled={!itens.length || finalizando || (recebimento && bloqueioPagamento)} onClick={(e) => { if (e.detail > 1) return; if (recebimento) void finalizar(); else setRecebimento(true); }}>
+          {finalizando ? "Registrando…" : recebimento ? fiado ? `Lançar fiado · ${formatarPreco(total)}` : `Finalizar · ${formatarPreco(total)}` : "Ir para pagamento"}
         </Button>
         </div>
       </footer>
@@ -859,6 +944,8 @@ function FecharCaixa({ caixa, onFechado }: { caixa: ResumoCaixa; onFechado: () =
     ...p,
     total: r.vendas.filter((v) => v.pagamento === p.id).reduce((s, v) => s + v.total, 0),
   }));
+  const fiados = r.fiados_recebidos ?? [];
+  const fiadoDinheiro = fiados.filter((f) => f.pagamento === "dinheiro").reduce((s, f) => s + f.total, 0);
 
   return (
     <div className="space-y-5 px-5 pt-4 pb-6 pr-16 md:px-6 md:pt-6">
@@ -876,6 +963,20 @@ function FecharCaixa({ caixa, onFechado }: { caixa: ResumoCaixa; onFechado: () =
           <dt>Total vendido ({r.quantidade_vendas})</dt>
           <dd className="font-mono">{formatarPreco(r.total_vendas)}</dd>
         </div>
+        {fiados.length > 0 && (
+          <div className="py-2">
+            <p className="flex justify-between font-bold">
+              <span>Fiado recebido ({fiados.reduce((s, f) => s + f.quantidade, 0)})</span>
+              <span className="font-mono">{formatarPreco(r.total_fiados_recebidos ?? 0)}</span>
+            </p>
+            {fiados.map((f) => (
+              <p key={f.pagamento} className="flex justify-between text-suave">
+                <span>{PAGAMENTOS.find((p) => p.id === f.pagamento)?.rotulo ?? f.pagamento}</span>
+                <span className="font-mono">{formatarPreco(f.total)}</span>
+              </p>
+            ))}
+          </div>
+        )}
         {r.vendas.length > 0 && (
           <div className="py-2 text-suave">
             {(["balcao", "site"] as const).map((o) => {
@@ -900,6 +1001,12 @@ function FecharCaixa({ caixa, onFechado }: { caixa: ResumoCaixa; onFechado: () =
           <dt>Vendas em dinheiro</dt>
           <dd className="font-mono">{formatarPreco(porPagamento.find((p) => p.id === "dinheiro")!.total)}</dd>
         </div>
+        {fiadoDinheiro > 0 && (
+          <div className="flex justify-between py-2">
+            <dt>Fiado recebido em dinheiro</dt>
+            <dd className="font-mono">+ {formatarPreco(fiadoDinheiro)}</dd>
+          </div>
+        )}
         <div className="flex justify-between py-2">
           <dt>Reforços</dt>
           <dd className="font-mono">+ {formatarPreco(r.suprimentos)}</dd>

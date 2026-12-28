@@ -9,6 +9,8 @@ export interface RelatorioVendas {
   por_origem: LinhaRelatorio[]; por_pagamento: LinhaRelatorio[];
   por_dia: { dia: string; pedidos: number; total: number }[];
   top_produtos: { nome: string; quantidade: number; total: number; custo?: number | null }[];
+  /** Fiado: recebido no período (pela data do pagamento) e quanto falta receber hoje, de todos os fiados. */
+  fiado_recebido?: number; fiado_a_receber?: number;
 }
 
 const objeto = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === "object" && !Array.isArray(v);
