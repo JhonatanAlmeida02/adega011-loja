@@ -80,6 +80,8 @@ export function PaginaPedidos() {
     let q = supabaseNavegador()
       .from("pedidos")
       .select("*")
+      // Fiado tem tela própria (Fiados)
+      .neq("pagamento", "fiado")
       .order("criado_em", { ascending: false })
       .limit(limite + 1);
     if (status) q = q.in("status", status);
@@ -104,6 +106,7 @@ export function PaginaPedidos() {
     const canal = sb
       .channel("pedidos-admin")
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "pedidos" }, (payload) => {
+        if ((payload.new as { pagamento?: string }).pagamento === "fiado") return;
         const p = payload.new as Pedido;
         toast.success(`Novo pedido #${p.numero} · ${formatarPreco(p.total)}`);
         if (somRef.current) bip();

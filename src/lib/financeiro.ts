@@ -1,4 +1,4 @@
-import type { ItemPedido, StatusPedido, FormaPagamento } from "./tipos";
+import type { ItemPedido, PagamentoVenda, StatusVenda } from "./tipos";
 
 export interface ContaFinanceira {
   id: string; nome: string; tipo: "caixa" | "banco" | "carteira" | "outro";
@@ -17,8 +17,8 @@ export interface PainelFinanceiro {
   resumo: { entradas: number; saidas: number }; total: number; iniciado_em: string;
 }
 export interface VendaFinanceira {
-  id: string; numero: number; criado_em: string; status: StatusPedido;
-  cliente_nome: string; origem: "site" | "balcao"; pagamento: FormaPagamento;
+  id: string; numero: number; criado_em: string; status: StatusVenda;
+  cliente_nome: string; origem: "site" | "balcao"; pagamento: PagamentoVenda;
   subtotal: number; desconto: number; taxa: number; total: number; itens: ItemPedido[];
   conta_nome: string | null; recebimento_id: string | null; possui_lancamentos: boolean;
 }

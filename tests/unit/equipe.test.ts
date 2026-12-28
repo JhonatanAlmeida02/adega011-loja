@@ -3,9 +3,10 @@ import assert from "node:assert/strict";
 import { emailValido, ordenarEquipe, problemaNaSenha, type MembroEquipe } from "../../src/lib/admin/equipe";
 import { podeAbrir } from "../../src/lib/admin/sessao";
 
-test("operador só abre Pedidos e PDV; admin abre tudo", () => {
+test("operador só abre Pedidos, PDV e Fiados; admin abre tudo", () => {
   assert.equal(podeAbrir("operador", "/admin"), true);
   assert.equal(podeAbrir("operador", "/admin/pdv"), true);
+  assert.equal(podeAbrir("operador", "/admin/fiados"), true);
   for (const tela of ["/admin/produtos", "/admin/relatorios", "/admin/financeiro", "/admin/usuarios", "/admin/pdvx", "/admin/loja"]) {
     assert.equal(podeAbrir("operador", tela), false, tela);
     assert.equal(podeAbrir("admin", tela), true, tela);

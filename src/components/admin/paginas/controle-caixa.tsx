@@ -16,6 +16,10 @@ type Pedido = {
   id: string; numero: number | string | null; criado_em: string; status: string; origem: string;
   pagamento: string; pagamentos: { forma: string; valor: number }[] | null; total: number; desconto: number | null; itens: Array<Record<string, unknown>> | null;
 };
+type PagamentoFiado = {
+  id: string; valor: number; forma: string; criado_em: string; estornado_em: string | null;
+  fiados: { pedidos: { numero: number; cliente_nome: string } | null } | null;
+};
 const hoje = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
 const dataHora = (v?: string | null) => v ? new Date(v).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "—";
 const pagamentoNome: Record<string, string> = { dinheiro: "Dinheiro", pix: "Pix", cartao: "Cartão" };
@@ -29,6 +33,7 @@ export function PaginaControleCaixa() {
   const [selecionado, setSelecionado] = useState("");
   const [movimentos, setMovimentos] = useState<Movimento[]>([]);
   const [pedidos, setPedidos] = useState<Pedido[]>([]);
+  const [fiados, setFiados] = useState<PagamentoFiado[]>([]);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState("");
   const [detalheCarregando, setDetalheCarregando] = useState(false);
@@ -64,13 +69,19 @@ export function PaginaControleCaixa() {
       setDetalheCarregando(true); setErro("");
       try {
         const db = supabaseNavegador();
-        const [m, p] = await Promise.all([
+        const [m, p, f] = await Promise.all([
           db.from("caixa_movimentos").select("*").eq("caixa_id", selecionado).order("criado_em", { ascending: true }),
-          db.from("pedidos").select("id,numero,criado_em,status,origem,pagamento,pagamentos,total,desconto,itens").eq("caixa_id", selecionado).neq("status", "cancelado").order("criado_em", { ascending: true }),
+          db.from("pedidos").select("id,numero,criado_em,status,origem,pagamento,pagamentos,total,desconto,itens").eq("caixa_id", selecionado).not("status", "in", "(cancelado,fiado)").order("criado_em", { ascending: true }),
+          db.from("fiado_pagamentos").select("id,valor,forma,criado_em,estornado_em,fiados(pedidos(numero,cliente_nome))").eq("caixa_id", selecionado).order("criado_em", { ascending: true }),
         ]);
         if (m.error) throw m.error;
         if (p.error) throw p.error;
-        if (ativo) { setMovimentos((m.data ?? []) as Movimento[]); setPedidos((p.data ?? []) as Pedido[]); }
+        if (ativo) {
+          setMovimentos((m.data ?? []) as Movimento[]);
+          setPedidos((p.data ?? []) as Pedido[]);
+          // Sem a tabela de fiados (banco ainda sem a migration), a tela segue sem eles
+          setFiados(f.error ? [] : ((f.data ?? []) as unknown as PagamentoFiado[]));
+        }
       } catch (e) {
         console.error("[controle-caixa] Falha ao carregar detalhes:", e);
         if (ativo) setErro("Não foi possível carregar as vendas e movimentações desta sessão.");
@@ -103,15 +114,18 @@ export function PaginaControleCaixa() {
     const dinheiro = porPagamento.get("dinheiro")?.total ?? 0;
     const suprimentos = movimentos.filter((m) => m.tipo === "suprimento").reduce((s, m) => s + num(m.valor), 0);
     const sangrias = movimentos.filter((m) => m.tipo === "sangria").reduce((s, m) => s + num(m.valor), 0);
-    const esperado = num(caixa?.valor_inicial) + dinheiro + suprimentos - sangrias;
+    const fiadosValidos = fiados.filter((x) => !x.estornado_em);
+    const fiadoDinheiro = fiadosValidos.filter((x) => x.forma === "dinheiro").reduce((s, x) => s + num(x.valor), 0);
+    const fiadoTotal = fiadosValidos.reduce((s, x) => s + num(x.valor), 0);
+    const esperado = num(caixa?.valor_inicial) + dinheiro + fiadoDinheiro + suprimentos - sangrias;
     return {
-      total: pedidos.reduce((s, p) => s + num(p.total), 0), quantidade: pedidos.length, dinheiro, suprimentos, sangrias, esperado,
+      total: pedidos.reduce((s, p) => s + num(p.total), 0), quantidade: pedidos.length, dinheiro, fiadoDinheiro, fiadoTotal, suprimentos, sangrias, esperado,
       contado: caixa?.valor_contado ?? null, diferenca: caixa?.valor_contado == null ? null : num(caixa.valor_contado) - esperado,
       porPagamento: [...porPagamento.entries()].sort((a,b) => b[1].total-a[1].total),
       porOrigem: [...porOrigem.entries()].sort((a,b) => b[1].total-a[1].total),
       produtos: [...produtos.entries()].map(([nome,v]) => ({ nome, ...v })).sort((a,b) => b.total-a.total),
     };
-  }, [pedidos, movimentos, caixa]);
+  }, [pedidos, movimentos, fiados, caixa]);
 
   return (
     <div className="space-y-6">
@@ -159,6 +173,7 @@ export function PaginaControleCaixa() {
                     <div className="space-y-2 text-sm">
                       <Linha rotulo="Troco inicial" valor={caixa.valor_inicial} />
                       <Linha rotulo="Vendas em dinheiro" valor={resumo.dinheiro} />
+                      {resumo.fiadoDinheiro > 0 && <Linha rotulo="Fiado recebido em dinheiro" valor={resumo.fiadoDinheiro} />}
                       <Linha rotulo="Reforços" valor={resumo.suprimentos} />
                       <Linha rotulo="Sangrias / retiradas" valor={-resumo.sangrias} />
                       <Linha rotulo="Dinheiro esperado na gaveta" valor={resumo.esperado} forte />
@@ -180,6 +195,20 @@ export function PaginaControleCaixa() {
                     <h3 className="titulo mb-3 text-xl">Vendas da sessão</h3>
                     {pedidos.length ? <div className="overflow-x-auto"><table className="w-full min-w-[620px] text-sm"><thead><tr className="rotulo text-left text-suave"><th className="pb-2">Pedido</th><th className="pb-2">Horário</th><th className="pb-2">Origem</th><th className="pb-2">Pagamento</th><th className="pb-2 text-right">Total</th></tr></thead><tbody className="divide-y divide-borda">{pedidos.map(p=><tr key={p.id}><td className="py-2 font-mono">#{p.numero ?? p.id.slice(0,8)}</td><td className="py-2">{dataHora(p.criado_em)}</td><td className="py-2">{origemNome[p.origem] ?? p.origem}</td><td className="py-2">{p.pagamentos?.length ? p.pagamentos.map(x => `${pagamentoNome[x.forma] ?? x.forma}: ${formatarPreco(x.valor)}`).join(" + ") : pagamentoNome[p.pagamento] ?? p.pagamento}</td><td className="py-2 text-right font-mono">{formatarPreco(p.total)}</td></tr>)}</tbody></table></div> : <p className="text-sm text-suave">Nenhuma venda vinculada a esta sessão.</p>}
                   </Cartao>
+                  {fiados.length > 0 && (
+                    <Cartao>
+                      <h3 className="titulo mb-3 text-xl">Fiado recebido nesta sessão</h3>
+                      <div className="divide-y divide-borda">
+                        {fiados.map((x) => (
+                          <div key={x.id} className={cn("flex flex-wrap justify-between gap-2 py-3 text-sm", x.estornado_em && "text-suave line-through")}>
+                            <div><strong>Fiado #{x.fiados?.pedidos?.numero ?? "—"} · {x.fiados?.pedidos?.cliente_nome ?? ""}</strong><p className="text-xs text-suave">{dataHora(x.criado_em)} · {pagamentoNome[x.forma] ?? x.forma}{x.estornado_em ? " · estornado" : ""}</p></div>
+                            <strong className="font-mono">+ {formatarPreco(x.valor)}</strong>
+                          </div>
+                        ))}
+                      </div>
+                      <p className="mt-3 text-xs text-suave">Total recebido: {formatarPreco(resumo.fiadoTotal)}. Fiado não conta como venda do caixa: a venda foi no dia em que a pessoa levou.</p>
+                    </Cartao>
+                  )}
                   <Cartao>
                     <h3 className="titulo mb-3 text-xl">Movimentações do caixa</h3>
                     {movimentos.length ? <div className="divide-y divide-borda">{movimentos.map(m=><div key={m.id} className="flex flex-wrap justify-between gap-2 py-3 text-sm"><div><strong>{m.tipo === "sangria" ? "Sangria / retirada" : "Reforço"}</strong><p className="text-xs text-suave">{dataHora(m.criado_em)}{m.descricao ? " · "+m.descricao : ""}</p></div><strong className="font-mono">{m.tipo === "sangria" ? "− " : "+ "}{formatarPreco(m.valor)}</strong></div>)}</div> : <p className="text-sm text-suave">Nenhuma movimentação registrada.</p>}

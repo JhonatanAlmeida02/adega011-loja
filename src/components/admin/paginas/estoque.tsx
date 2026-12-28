@@ -40,6 +40,7 @@ const MOTIVOS: Record<string, string> = {
   venda_balcao: "Venda no balcão",
   entrada: "Entrada",
   ajuste: "Ajuste de contagem",
+  fiado: "Fiado",
 };
 
 const fmtData = new Intl.DateTimeFormat("pt-BR", {

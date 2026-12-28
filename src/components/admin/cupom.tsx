@@ -1,5 +1,5 @@
 import type { ItemPedido } from "@/lib/tipos";
-import { NOMES_PAGAMENTO, type FormaPagamento } from "@/lib/tipos";
+import { NOMES_PAGAMENTO_VENDA, type FormaPagamento, type PagamentoVenda } from "@/lib/tipos";
 import { formatarPreco } from "@/lib/utils";
 
 /** Mesma opção repetida vira uma linha só ("4× COCO"). */
@@ -20,11 +20,13 @@ export interface DadosCupom {
   subtotal: number;
   desconto: number;
   total: number;
-  pagamento: FormaPagamento;
+  pagamento: PagamentoVenda;
   pagamentos?: { forma: FormaPagamento; valor: number }[];
   valor_recebido?: number | null;
   troco?: number;
   cliente?: string;
+  /** Fiado: data de vencimento (AAAA-MM-DD). O cupom vira comprovante com linha para assinatura. */
+  vencimento?: string;
 }
 
 const fmt = new Intl.DateTimeFormat("pt-BR", {
@@ -46,7 +48,7 @@ export function Cupom({ dados, loja }: { dados: DadosCupom; loja: { nome: string
       {loja.endereco && <p className="text-center">{loja.endereco}</p>}
       {loja.whatsapp && <p className="text-center">WhatsApp {loja.whatsapp.replace(/^55(\d{2})(\d{4,5})(\d{4})$/, "($1) $2-$3")}</p>}
       <p className="text-center">{linha}</p>
-      <p>CUPOM NÃO FISCAL · Venda #{dados.numero}</p>
+      <p>{dados.vencimento ? "COMPROVANTE DE FIADO" : "CUPOM NÃO FISCAL"} · {dados.vencimento ? "Fiado" : "Venda"} #{dados.numero}</p>
       <p>{fmt.format(new Date(dados.criado_em))}</p>
       {dados.cliente && dados.cliente !== "Balcão" && <p>Cliente: {dados.cliente}</p>}
       <p className="text-center">{linha}</p>
@@ -84,7 +86,7 @@ export function Cupom({ dados, loja }: { dados: DadosCupom; loja: { nome: string
       </p>
       <p className="flex justify-between">
         <span>Pagamento</span>
-        <span>{dados.pagamentos?.length ? dados.pagamentos.map(p => `${NOMES_PAGAMENTO[p.forma]} ${formatarPreco(p.valor)}`).join(" + ") : dados.pagamento === "cartao" ? "Cartão" : NOMES_PAGAMENTO[dados.pagamento]}</span>
+        <span>{dados.pagamentos?.length ? dados.pagamentos.map(p => `${NOMES_PAGAMENTO_VENDA[p.forma]} ${formatarPreco(p.valor)}`).join(" + ") : dados.pagamento === "cartao" ? "Cartão" : NOMES_PAGAMENTO_VENDA[dados.pagamento]}</span>
       </p>
       {dados.valor_recebido != null && (
         <>
@@ -96,6 +98,15 @@ export function Cupom({ dados, loja }: { dados: DadosCupom; loja: { nome: string
             <span>Troco</span>
             <span>{formatarPreco(dados.troco ?? 0)}</span>
           </p>
+        </>
+      )}
+      {dados.vencimento && (
+        <>
+          <p className="flex justify-between font-bold">
+            <span>Vencimento</span>
+            <span>{dados.vencimento.split("-").reverse().join("/")}</span>
+          </p>
+          <p className="mt-6">Assinatura: ______________________</p>
         </>
       )}
       <p className="text-center">{linha}</p>
