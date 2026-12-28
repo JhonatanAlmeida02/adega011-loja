@@ -14,6 +14,7 @@ import { clonarProduto, type PedidoClonagem } from "@/lib/admin/clonar-produto";
 import { supabaseNavegador } from "@/lib/supabase/navegador";
 import { idsDaCategoria, ordenarArvore, rotuloCategoria } from "@/lib/categorias";
 import { descontoPromocao, emPromocao, saldoVendavel, type Categoria, type Produto } from "@/lib/tipos";
+import { valorEstoque } from "@/lib/valor-estoque";
 import { cn, formatarPreco } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/campos";
@@ -107,6 +108,8 @@ export function PaginaProdutos() {
     if (coluna) lista.sort((a, b) => compararColuna(valores.get(a.id)!, valores.get(b.id)!, a.nome, b.nome, coluna.chave, coluna.desc));
     return lista;
   }, [agrupados, filtro, busca, tipo, situacao, marca, ordem, metadata, coluna, valores, doFiltro, saldos]);
+  // Rodapé: custo, venda e lucro do estoque dos produtos que estão na lista (respeita filtros e busca)
+  const totais = useMemo(() => valorEstoque(visiveis.flatMap((p) => p.variacoes ?? [p]), (id) => metadata.get(id)?.custo), [visiveis, metadata]);
   const marcas = useMemo(() => [...new Set(produtos.dados.map((p) => p.marca).filter((m): m is string => !!m))].sort((a, b) => a.localeCompare(b, "pt-BR")), [produtos.dados]);
   const podeOrdenar = filtro !== "todas" && !busca.trim() && tipo === "todos" && situacao === "todas" && marca === "todas" && ordem === "cadastro" && !coluna;
   // Clique no título: A→Z (menor primeiro), de novo Z→A, de novo volta à ordem anterior
@@ -311,6 +314,32 @@ export function PaginaProdutos() {
                   </tr>;
                 })}
               </tbody>
+              <tfoot className="border-t-2 border-borda bg-superficie-2 text-sm" data-testid="produtos-totais">
+                <tr>
+                  <th scope="row" colSpan={3} className="px-3 py-3 text-left font-semibold">
+                    Total em estoque
+                    <span className="block text-[11px] font-normal text-suave">
+                      {totais.contados} {totais.contados === 1 ? "produto" : "produtos"} da lista, pelo estoque físico
+                      {totais.semCusto > 0 && ` · ${totais.semCusto} sem custo ficaram de fora`}
+                      {totais.semPreco > 0 && ` · ${totais.semPreco} com preço pendente ficaram de fora`}
+                      {totais.semEstoque > 0 && ` · ${totais.semEstoque} sem controle de estoque ou kits não entram`}
+                    </span>
+                  </th>
+                  <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums">
+                    <span className="block text-[11px] text-suave">Venda</span>
+                    <strong>{formatarPreco(totais.venda)}</strong>
+                  </td>
+                  <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums">
+                    <span className="block text-[11px] text-suave">Custo</span>
+                    <strong>{formatarPreco(totais.custo)}</strong>
+                  </td>
+                  <td colSpan={3} className="whitespace-nowrap px-3 py-3 text-right tabular-nums">
+                    <span className="block text-[11px] text-suave">Lucro</span>
+                    <strong className={totais.lucro < 0 ? "text-perigo" : undefined}>{formatarPreco(totais.lucro)}</strong>
+                    {totais.venda > 0 && <span className="ml-1 text-xs text-suave">({((totais.lucro / totais.venda) * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}% da venda)</span>}
+                  </td>
+                </tr>
+              </tfoot>
             </table>
           </div>
         )}
