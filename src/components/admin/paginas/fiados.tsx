@@ -173,7 +173,10 @@ function CartaoFiado({ fiado: f, hoje, loja, admin, caixaAberto, onAcao, onMudou
   const atraso = situacao === "vencido" ? diasEntre(f.vencimento, hoje) : 0;
   const cancelar = async () => {
     const { error } = await supabaseNavegador().rpc("cancelar_fiado", { p_pedido: f.id });
-    if (error) return toast.error(error.message);
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
     toast.success(`Fiado #${f.numero} cancelado. O estoque voltou.`);
     onMudou();
   };
