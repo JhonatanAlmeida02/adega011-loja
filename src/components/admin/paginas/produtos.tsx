@@ -45,6 +45,13 @@ export function PaginaProdutos() {
     return () => { ativo = false; };
   }, []);
   const metadata = useMemo(() => new Map(metadados.dados.map((m) => [m.produto_id, m])), [metadados.dados]);
+  // Códigos de barras entram na busca (vários por produto)
+  const barras = useTabela<{ produto_id: string; codigo: string }>("produto_codigos_barras", "produto_id,codigo", "codigo");
+  const barrasPorProduto = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const b of barras.dados) m.set(b.produto_id, `${m.get(b.produto_id) ?? ""} ${b.codigo}`);
+    return m;
+  }, [barras.dados]);
   const visivel = (p: Produto) => produtoVisivel({ ...p, saldo_venda: saldos?.get(p.id) });
   // Custo dos kits: automático, pela soma dos componentes (calculado no banco)
   const [custosKit, setCustosKit] = useState<Map<string, CustoKit>>(new Map());
@@ -101,13 +108,13 @@ export function PaginaProdutos() {
       if (tipo === "kits" && !p.eh_kit || tipo === "variacoes" && !p.variacoes || tipo === "simples" && (p.eh_kit || p.variacoes)) return false;
       if (marca === "sem" ? !!p.marca : marca !== "todas" && p.marca !== marca) return false;
       if (situacao !== "todas" && !membros.some((v) => situacao === "pendente" ? v.preco_pendente : situacao === "ativos" ? produtoVisivel({ ...v, saldo_venda: saldos?.get(v.id) }) : !produtoVisivel({ ...v, saldo_venda: saldos?.get(v.id) }))) return false;
-      return combina(`${textoBuscaProduto(p)} ${membros.map((v) => `${metadata.get(v.id)?.codigo ?? ""} ${metadata.get(v.id)?.codigo_pai ?? ""}`).join(" ")}`, busca);
+      return combina(`${textoBuscaProduto(p)} ${membros.map((v) => `${metadata.get(v.id)?.codigo ?? ""} ${metadata.get(v.id)?.codigo_pai ?? ""} ${barrasPorProduto.get(v.id) ?? ""}`).join(" ")}`, busca);
     });
     if (ordem === "nome") lista.sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
     if (ordem === "preco") lista.sort((a, b) => a.preco - b.preco);
     if (coluna) lista.sort((a, b) => compararColuna(valores.get(a.id)!, valores.get(b.id)!, a.nome, b.nome, coluna.chave, coluna.desc));
     return lista;
-  }, [agrupados, filtro, busca, tipo, situacao, marca, ordem, metadata, coluna, valores, doFiltro, saldos]);
+  }, [agrupados, filtro, busca, tipo, situacao, marca, ordem, metadata, barrasPorProduto, coluna, valores, doFiltro, saldos]);
   // Rodapé: custo, venda e lucro do estoque dos produtos que estão na lista (respeita filtros e busca)
   const totais = useMemo(() => valorEstoque(visiveis.flatMap((p) => p.variacoes ?? [p]), (id) => metadata.get(id)?.custo), [visiveis, metadata]);
   const marcas = useMemo(() => [...new Set(produtos.dados.map((p) => p.marca).filter((m): m is string => !!m))].sort((a, b) => a.localeCompare(b, "pt-BR")), [produtos.dados]);
@@ -202,7 +209,7 @@ export function PaginaProdutos() {
         <div className="produtos-ferramentas">
           <div className="produtos-busca relative">
             <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-suave" />
-            <Input type="search" aria-label="Buscar produto" placeholder="Pesquisar por nome, marca ou código (SKU)" value={busca} onChange={(e) => setBusca(e.target.value)} className="pl-9" />
+            <Input type="search" aria-label="Buscar produto" placeholder="Pesquisar por nome, marca, SKU ou código de barras" value={busca} onChange={(e) => setBusca(e.target.value)} className="pl-9" />
           </div>
           <Select aria-label="Filtrar por categoria" value={filtro} onChange={(e) => { setFiltro(e.target.value); setOrdenando(false); }}>
             <option value="todas">Todas as categorias</option>

@@ -5,6 +5,7 @@ import { ArrowDownToLine, ArrowUpFromLine, Lock, Minus, Plus, Printer, Search, S
 import { toast } from "sonner";
 import { textoBuscaProduto } from "@/lib/variacoes";
 import { combina } from "@/lib/busca";
+import { codigosPorProduto, indiceCodigos, pareceCodigo, produtoDoCodigo, type CodigoPdv } from "@/lib/codigos-barras";
 import { revalidarLoja } from "@/app/admin/acoes";
 import { useConfiguracoes } from "@/lib/admin/config";
 import { ordenarGrupos } from "@/lib/loja-ordenacao";
@@ -69,6 +70,7 @@ export function PaginaPdv() {
   const [caixa, setCaixa] = useState<ResumoCaixa | null | undefined>(undefined);
   const [produtos, setProdutos] = useState<Produto[] | null>(null);
   const [categorias, setCategorias] = useState<Categoria[]>([]);
+  const [codigos, setCodigos] = useState<CodigoPdv[]>([]);
   const [versao, setVersao] = useState(0);
   const recarregar = useCallback(() => setVersao((v) => v + 1), []);
 
@@ -88,13 +90,17 @@ export function PaginaPdv() {
       sb.from("categorias").select("id,nome,slug,ordem,ativa,pai_id").order("ordem"),
       sb.rpc("saldos_venda"),
       sb.rpc("saldos_opcoes"),
-    ]).then(([r, p, c, saldos, saldosOpcoes]) => {
+      sb.rpc("codigos_pdv"),
+    ]).then(([r, p, c, saldos, saldosOpcoes, cods]) => {
       if (!ativo) return;
       if (r.error) toast.error(r.error.message);
       setCaixa((r.data as ResumoCaixa | null) ?? null);
       if (p.error || saldos.error || saldosOpcoes.error) toast.error(p.error?.message ?? saldos.error?.message ?? saldosOpcoes.error!.message);
       setProdutos(aplicarSaldos(((p.data ?? []) as unknown as Produto[]).map(ordenarGrupos), saldos.data ?? [], saldosOpcoes.data ?? []));
       setCategorias((c.data ?? []) as Categoria[]);
+      // Códigos de barras e SKUs para bipar; sem eles o PDV continua buscando pelo nome
+      if (cods.error) console.warn("codigos_pdv:", cods.error.message);
+      setCodigos((cods.data ?? []) as CodigoPdv[]);
     });
     return () => {
       ativo = false;
@@ -110,6 +116,7 @@ export function PaginaPdv() {
       caixa={caixa}
       produtos={produtos}
       categorias={categorias}
+      codigos={codigos}
       loja={{ nome: config.nome, endereco: config.endereco, whatsapp: config.whatsapp }}
       onMudou={recarregar}
     />
@@ -167,11 +174,13 @@ function Venda({
   produtos,
   categorias,
   loja,
+  codigos,
   onMudou,
 }: {
   caixa: ResumoCaixa;
   produtos: Produto[];
   categorias: Categoria[];
+  codigos: CodigoPdv[];
   loja: { nome: string; endereco: string; whatsapp: string };
   onMudou: () => void;
 }) {
@@ -184,12 +193,19 @@ function Venda({
   const [cupom, setCupom] = useState<DadosCupom | null>(null);
   const [painelCaixa, setPainelCaixa] = useState<"movimento" | "fechar" | null>(null);
 
+  const indice = useMemo(() => indiceCodigos(codigos), [codigos]);
+  const textoCodigos = useMemo(() => codigosPorProduto(codigos), [codigos]);
   const lista = useMemo(() => {
     let l = produtos;
     if (cat !== "todas") { const ids = idsDaCategoria(cat, categorias); l = l.filter((p) => ids.has(p.categoria_id ?? "")); }
-    if (busca.trim()) l = l.filter((p) => combina(`${textoBuscaProduto(p)} ${p.familia_nome ?? ""} ${p.variacao_nome ?? ""}`, busca));
+    if (busca.trim()) {
+      // Código exato (bipado ou digitado) mostra só o produto dele, mesmo com categoria filtrada
+      const doCodigo = produtoDoCodigo(indice, busca);
+      if (doCodigo) return produtos.filter((p) => p.id === doCodigo);
+      l = l.filter((p) => combina(`${textoBuscaProduto(p)} ${p.familia_nome ?? ""} ${p.variacao_nome ?? ""} ${textoCodigos.get(p.id) ?? ""}`, busca));
+    }
     return l;
-  }, [produtos, cat, busca, categorias]);
+  }, [produtos, cat, busca, categorias, indice, textoCodigos]);
 
   const qtdNoCarrinho = (id: string) => itens.filter((i) => i.produto.id === id).reduce((s, i) => s + i.quantidade, 0);
 
@@ -219,6 +235,25 @@ function Venda({
       setFiltroAberto(false);
       campoBusca.current?.blur();
     }
+  };
+
+  // Leitor de código de barras: digita o código e manda Enter. Acha pelo código
+  // de barras ou pelo SKU (exato), coloca na venda e deixa o campo pronto para o próximo.
+  const bipar = (texto: string) => {
+    const codigo = texto.trim();
+    if (!codigo) return;
+    const id = produtoDoCodigo(indice, codigo);
+    const p = id ? produtos.find((x) => x.id === id) : undefined;
+    if (!p) {
+      // Texto de busca comum (nome) continua só filtrando; código desconhecido avisa
+      if (pareceCodigo(codigo) && !lista.length) { toast.error(`Nenhum produto com o código ${codigo}.`); campoBusca.current?.select(); }
+      return;
+    }
+    setBusca("");
+    if (!produtoDisponivel(p)) { toast.error(`${p.nome} está esgotado.`); return; }
+    if ((p.grupos?.length ?? 0) > 0) setEscolhendo(p);
+    else adicionar(p);
+    campoBusca.current?.focus();
   };
 
   const subtotal = itens.reduce((s, i) => s + unitario(i) * i.quantidade, 0);
@@ -277,8 +312,8 @@ function Venda({
               <div className="hidden items-center justify-between lg:flex"><h2 className="text-sm font-semibold">Produtos</h2><span className="text-xs text-suave">{lista.length} encontrados</span></div>
               <div className="flex items-center gap-2"><div className="relative min-w-0 flex-1">
                 <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-suave" />
-                <Input ref={campoBusca} type="search" aria-label="Buscar produto no PDV" placeholder="Buscar produto…"
-                  value={busca} onChange={(e) => setBusca(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape") setBusca(""); }}
+                <Input ref={campoBusca} type="search" aria-label="Buscar produto no PDV" placeholder="Buscar ou bipar código…"
+                  value={busca} onChange={(e) => setBusca(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape") setBusca(""); if (e.key === "Enter") { e.preventDefault(); bipar(e.currentTarget.value); } }}
                   className="h-10 rounded-lg pl-10 pr-10 text-sm [&::-webkit-search-cancel-button]:hidden" />
                 {busca && <button type="button" aria-label="Limpar busca" onClick={() => { setBusca(""); campoBusca.current?.focus(); }}
                   className="absolute right-1 top-1/2 grid size-8 -translate-y-1/2 cursor-pointer place-items-center rounded-md text-suave hover:text-texto"><X className="size-4" /></button>}
