@@ -1767,3 +1767,65 @@ test("ordens de entrada: excluir pendente pela lista e cancelada por dentro; o X
   await expect(page).toHaveURL(/\/admin\/ordens-entrada$/);
   await expect(page.getByRole("row").filter({ hasText: `NF ${nf}/1` })).toHaveCount(0);
 });
+
+test("códigos de barras: cadastra vários no produto e o PDV acha ao bipar", async ({ page }) => {
+  await entrar(page);
+  await irPara(page, "Produtos");
+  await editarProduto(page, "IPA 473 ml");
+  const sufixo = Date.now().toString().slice(-6);
+  const codigo1 = `789000${sufixo}1`;
+  const codigo2 = `789000${sufixo}2`;
+  const campo = page.getByLabel("Códigos de barras do produto", { exact: true }).and(page.locator("input"));
+  // O leitor digita e manda Enter: entra na lista e não salva o cadastro
+  await campo.fill(codigo1);
+  await campo.press("Enter");
+  await campo.fill(codigo2);
+  await campo.press("Enter");
+  await expect(page.getByRole("button", { name: `Remover código ${codigo1}` })).toBeVisible();
+  await expect(page.getByRole("button", { name: `Remover código ${codigo2}` })).toBeVisible();
+  await page.getByRole("button", { name: "Salvar produto" }).click();
+  await expect(page.getByText("Produto atualizado").first()).toBeVisible();
+
+  // A busca de Produtos acha pelo código de barras
+  await page.getByLabel("Buscar produto").fill(codigo2);
+  await expect(page.getByRole("row").filter({ hasText: "IPA 473 ml" })).toBeVisible();
+
+  await page.goto("/admin/pdv");
+  const abrir = page.getByRole("button", { name: "Abrir caixa" });
+  const busca = page.getByLabel("Buscar produto no PDV");
+  await expect(abrir.or(busca)).toBeVisible();
+  const abriuAgora = await abrir.isVisible();
+  if (abriuAgora) {
+    await page.getByLabel("Troco inicial (R$)").fill("0");
+    await abrir.click();
+  }
+  // Bipar os dois códigos põe o produto duas vezes na venda e limpa o campo
+  await busca.fill(codigo1);
+  await busca.press("Enter");
+  await expect(busca).toHaveValue("");
+  await busca.fill(codigo2);
+  await busca.press("Enter");
+  const venda = page.getByRole("complementary");
+  await expect(venda).toContainText("IPA 473 ml");
+  await expect(venda).toContainText("R$ 29,80");
+  // Código que não existe avisa
+  await busca.fill("7890000000000999");
+  await busca.press("Enter");
+  await expect(page.getByText("Nenhum produto com o código 7890000000000999.")).toBeVisible();
+  await venda.getByRole("button", { name: "Limpar venda" }).click();
+  if (abriuAgora) {
+    await page.getByRole("button", { name: "Fechar caixa" }).click();
+    const fechar = page.getByRole("dialog", { name: "Fechar caixa" });
+    await fechar.getByLabel("Dinheiro contado na gaveta (R$)").fill("0");
+    await fechar.getByRole("button", { name: "Fechar caixa" }).click();
+    await expect(page.getByRole("dialog", { name: "Caixa fechado" })).toBeVisible();
+  }
+
+  // Desfaz para não afetar outros testes
+  await page.goto("/admin/produtos");
+  await editarProduto(page, "IPA 473 ml");
+  await page.getByRole("button", { name: `Remover código ${codigo1}` }).click();
+  await page.getByRole("button", { name: `Remover código ${codigo2}` }).click();
+  await page.getByRole("button", { name: "Salvar produto" }).click();
+  await expect(page.getByText("Produto atualizado").first()).toBeVisible();
+});
